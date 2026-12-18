@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  Reference renderer for visual comparison: renders a diagram with the official
+  mermaid.js (loaded from a CDN) using its default theme. Development aid only;
+  g2mermaid itself never uses JavaScript.
+  Usage: open in a browser, paste a diagram into the box, press Render.
+  `window.renderMermaid(src)` returns the SVG text (used by automation).
+-->
+<meta charset="utf-8">
+<title>mermaid.js reference render</title>
+<style>
+  body { font: 14px system-ui; margin: 16px; }
+  textarea { width: 100%; height: 160px; font: 13px ui-monospace, monospace; }
+  #out { margin-top: 16px; }
+</style>
+<textarea id="src">flowchart TD
+    A[Start] --> B{Ok?}
+    B -->|yes| C[Done]</textarea>
+<button id="go">Render</button>
+<div id="out"></div>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: false, theme: "default", flowchart: { htmlLabels: false } });
+  let n = 0;
+  window.renderMermaid = async (src) => {
+    const { svg } = await mermaid.render("m" + n++, src);
+    document.getElementById("out").innerHTML = svg;
+    return svg;
+  };
+  window.mermaidVersion = mermaid.version ? mermaid.version : "11";
+  document.getElementById("go").onclick = () => window.renderMermaid(document.getElementById("src").value);
+  window.mermaidReady = true;
+</script>

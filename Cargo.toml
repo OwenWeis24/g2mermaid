@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/g2mermaid-core",
+    "crates/g2mermaid-parse",
+    "crates/g2mermaid-layout",
+    "crates/g2mermaid-render",
+    "crates/g2mermaid",
+    "crates/g2mermaid-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.80"
+
+[workspace.dependencies]
+g2mermaid-core = { path = "crates/g2mermaid-core", version = "0.1.0" }
+g2mermaid-parse = { path = "crates/g2mermaid-parse", version = "0.1.0" }
+g2mermaid-layout = { path = "crates/g2mermaid-layout", version = "0.1.0" }
+g2mermaid-render = { path = "crates/g2mermaid-render", version = "0.1.0" }
+g2mermaid = { path = "crates/g2mermaid", version = "0.1.0" }
+ttf-parser = "0.25"
+resvg = { version = "0.47", default-features = false, features = ["text", "system-fonts"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+toml = "0.9"
+insta = "1"

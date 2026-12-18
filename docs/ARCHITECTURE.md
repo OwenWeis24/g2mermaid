@@ -1,0 +1,99 @@
+# Architecture
+
+```
+Mermaid text
+   │  g2mermaid-parse     (front matter, %%{init}%%, comments, diagram syntax)
+   ▼
+Document { Diagram (AST), SourceConfig }
+   │  g2mermaid-layout    (+ Theme, LayoutOptions, TextMeasurer)
+   ▼
+Scene  (every position, path, color and text line resolved)
+   │  g2mermaid-render
+   ├──► SVG string ──► PNG (resvg)      [PDF planned: svg2pdf]
+   └──► JSON (serde, facade feature `json`)
+```
+
+The facade crate `g2mermaid` wires these together (`parse`, `layout`, `render_svg`, `render_png`,
+`render_json`, `render`). The CLI is a thin wrapper over the facade.
+
+## Design decisions
+
+- **Scene as the contract.** Layout outputs a `Scene` with absolute coordinates, path commands
+  (move/line/quad/cubic), resolved paints and text lines with baselines. A renderer never decides
+  geometry, so every output format matches, and hosts can draw the JSON scene natively.
+- **Real font metrics.** `core::text::TextMeasurer` uses `ttf-parser` advances of an embedded font
+  (Lato Regular, OFL). The SVG names `Lato` first in `font-family`, and the PNG path registers the
+  same font bytes with resvg, so measured size and drawn size agree. Characters missing from Lato
+  are estimated (CJK/emoji = 1 em) and drawn with a system fallback font in PNG.
+- **Presentation attributes, not CSS variables.** resvg and many converters ignore `var()`. All
+  colors are attributes; class names on every group let web pages override them with CSS.
+- **Arrowheads are drawn paths, not `<marker>`s.** Markers render inconsistently across consumers
+  and cannot easily match line color; explicit triangles/circles/crosses are exact everywhere. The
+  edge path is shortened so the line never pokes through the arrow tip.
+- **Transparent by default.** No background rectangle unless a background color is set.
+
+## The layered layout engine (`g2mermaid-layout/src/layered.rs`)
+
+Direction-agnostic: works in abstract coordinates (rank axis = flow direction, cross axis =
+across) and maps to TB/BT/LR/RL only at the end (`map_vec`). Input is a generic graph (`Input`:
+node sizes and shapes, edges with min length and optional label size, cluster tree), so other
+graph diagrams can reuse it.
+
+1. **Cycle removal**: iterative DFS in input order; back edges are laid out reversed and their final
+   route is reversed again (arrow at the true target).
+2. **Ranking**: longest path from sources, then nodes with more out- than in-edges are pulled toward
+   successors (shorter edges). Edges written to/from a subgraph (`A --> sub`) add constraints
+   against **every** member, so the source sits above (or below) the whole cluster. Each such edge's
+   constraints are added only if they keep the constraint graph acyclic (Bellman-Ford check);
+   afterwards the edge is attached to the cluster's lowest (source side) / highest (target side)
+   member and clipped at the cluster box.
+3. **Normalization**: dummy vertices for edges spanning several ranks. A labelled edge gets minimum
+   length 2 and a **label vertex** with the label's size in a middle rank: labels take real space,
+   so they never overlap nodes or each other.
+4. **Ordering** (crossing reduction): 12 alternating barycenter sweeps + adjacent transposes, keep the
+   best. Cluster-aware: `arrange()` sorts each layer hierarchically; a cluster's vertices stay
+   contiguous, and sibling clusters are ordered by one global key in every layer (needed so the
+   border constraints below stay acyclic).
+5. **Cross-axis positions**:
+   - Each cluster gets a left and right **border vertex** that appears in every layer the cluster
+     spans. Separation constraints between neighbors in each layer (sizes + gaps; cluster padding;
+     title space when the title sits on the cross side) form a DAG over vertices.
+   - **Vertical alignment** (Brandes-Köpf style): vertices are merged into blocks along
+     mutual-median edges (dummy chains first, then real nodes) as long as the block graph stays
+     acyclic; blocks are packed by longest path. This is what keeps chains and long edges straight.
+   - **Refinement** moves whole alignment *blocks*, never single vertices, so a chain that was
+     aligned stays perfectly straight (no box-to-box drift). Each block moves toward the median of
+     its neighbors outside the block, clamped to the slack its constraints allow (10 down/up passes
+     plus 4 two-sided passes). Whole clusters shift (with every block touching them) toward their
+     outside neighbors; borders are then pulled tight around their contents.
+   - **Chain width equalization** (`Spacing::equalize_chains`, on by default): boxy nodes linked
+     one-to-one along a straight chain get the widest cross-size of their chain, so stacked
+     boxes line up edge to edge like mermaid.js. Circles and diamonds keep their own size.
+     Updated sizes are returned in `layered::Output::sizes` and used for clipping and the scene.
+6. **Ports and tracks**: a fan-out (one node to several distinct targets, no reversed edge among
+   them) leaves from one shared port and splits on a common track, so all its turns sit at the
+   same height. Otherwise several edges on one side of a node get spread ports (step up to
+   `2 × edge_sep`), sorted by the other end's position (no crossings at the node). Near-aligned ports are snapped straight
+   to remove small jogs. Horizontal segments in each gap between ranks get **tracks** (interval
+   coloring; segments sharing a port may share a track, forming a clean bus).
+7. **Rank-axis positions**: each gap is `max(rank_sep, tracks × track_sep)` plus room for cluster
+   padding and titles of clusters ending/starting there.
+8. **Routing**: orthogonal polylines with rounded corners (default), or cubic curves leaving and
+   entering along the flow axis, or straight lines. Endpoints are clipped to the true node outline
+   (`NodeShape::ray_exit`), so arrows touch diamonds and circles exactly. Self-loops are drawn on the
+   cross+ side with reserved space.
+
+## Flowchart specifics (`g2mermaid-layout/src/flowchart.rs`)
+
+Resolves styles in Mermaid's precedence: theme, `classDef default`, classes in order, inline
+`style`; edges: theme, `linkStyle default`, `linkStyle N`. Thick links are 2.2× width, dotted links
+dashed. Applies arrowheads and edge labels to the engine output.
+
+## Tests
+
+- Parser unit tests (syntax coverage, error positions) in each parser module.
+- Layout property tests (`crates/g2mermaid-layout/tests/layout.rs`): no node overlaps, nodes in
+  canvas, clusters contain members and exclude others, labels clear of nodes, determinism, edges
+  touching outlines.
+- End-to-end (`crates/g2mermaid/tests/examples.rs`): every file in `examples/` renders to SVG, PNG
+  and JSON; transparency; source theme; an `insta` SVG snapshot.

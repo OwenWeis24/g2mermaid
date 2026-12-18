@@ -1,0 +1,10 @@
+[package]
+name = "g2mermaid-parse"
+description = "Mermaid syntax parser for g2mermaid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+g2mermaid-core = { workspace = true }

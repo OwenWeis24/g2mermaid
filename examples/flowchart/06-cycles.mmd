@@ -1,0 +1,9 @@
+graph TD
+    Start --> Fetch[Fetch job]
+    Fetch --> Run[Run job]
+    Run --> Check{Succeeded?}
+    Check -->|no| Retry[Back off]
+    Retry --> Fetch
+    Check -->|yes| Report[Report]
+    Report --> Fetch
+    Run --> Run

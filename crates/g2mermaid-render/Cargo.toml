@@ -1,0 +1,15 @@
+[package]
+name = "g2mermaid-render"
+description = "Renderers for g2mermaid scenes: SVG, and PNG via resvg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["png"]
+png = ["dep:resvg"]
+
+[dependencies]
+g2mermaid-core = { workspace = true }
+resvg = { workspace = true, optional = true }

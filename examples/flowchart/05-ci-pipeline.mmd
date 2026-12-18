@@ -1,0 +1,19 @@
+---
+title: CI pipeline
+---
+flowchart LR
+    push([git push]) --> lint[Lint] & test[Unit tests] & build[Build]
+    subgraph checks [Checks]
+        lint
+        test
+    end
+    subgraph artifacts [Artifacts]
+        build --> image[(Container image)]
+    end
+    lint & test --> gate{All green?}
+    image --> gate
+    gate -->|yes| deploy[Deploy to staging]
+    gate -->|no| notify[Notify author]
+    deploy --> smoke[Smoke tests] --> prod([Promote to production])
+    smoke -->|fail| rollback[Roll back]
+    rollback --> notify

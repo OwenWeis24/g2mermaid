@@ -1,0 +1,14 @@
+flowchart TD
+    start([Customer places order]) --> pay{Payment OK?}
+    pay -->|no| retry[Ask for another card]
+    retry --> pay
+    pay -->|yes| stock{In stock?}
+    subgraph warehouse [Warehouse]
+        pick[Pick items] --> pack[Pack box] --> label[Print label]
+    end
+    stock -->|yes| pick
+    stock -->|no| backorder[(Backorder queue)]
+    backorder -.->|restocked| pick
+    label --> ship[Hand to courier]
+    ship --> notify[Email tracking link]
+    notify --> done([Order complete])

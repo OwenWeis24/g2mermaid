@@ -1,0 +1,11 @@
+graph TD
+    root[Router] --> a[Auth] & b[Billing] & c[Catalog] & d[Search] & e[Orders]
+    a --> u[(Users DB)]
+    b --> u
+    b --> p[Payments]
+    c --> s[(Products DB)]
+    d --> s
+    e --> s
+    e --> p
+    e --> q[[Queue]]
+    q --> w[Fulfillment worker]

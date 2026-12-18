@@ -1,0 +1,7 @@
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    idea([Idea]) --> spec[Write spec]
+    spec --> review{Review}
+    review -->|changes| spec
+    review -->|approved| build[Build it]
+    build --> ship([Ship])

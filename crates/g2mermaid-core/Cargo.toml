@@ -1,0 +1,15 @@
+[package]
+name = "g2mermaid-core"
+description = "Shared data model for g2mermaid: diagram ASTs, geometry, themes, scene, text metrics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[dependencies]
+ttf-parser = { workspace = true }
+serde = { workspace = true, optional = true }

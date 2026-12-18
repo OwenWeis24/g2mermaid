@@ -1,0 +1,180 @@
+//! The positioned, styled result of layout.
+//!
+//! A [`Scene`] is everything a renderer needs and nothing more: exact
+//! coordinates, sizes, path commands, resolved colors and text lines. Renderers
+//! (SVG, PNG, PDF, or a host application drawing natively from the JSON form)
+//! must not make layout decisions of their own.
+
+use crate::flowchart::ArrowHead;
+use crate::geom::{Point, Rect, Size};
+use crate::shape::NodeShape;
+
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct Scene {
+    pub width: f64,
+    pub height: f64,
+    /// Background fill; `None` = transparent.
+    pub background: Option<String>,
+    /// Drawn first, outermost first (parents before children).
+    pub clusters: Vec<SceneCluster>,
+    pub edges: Vec<SceneEdge>,
+    pub nodes: Vec<SceneNode>,
+}
+
+/// A block of text lines, centered on `center`.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct TextBlock {
+    pub lines: Vec<String>,
+    pub center: Point,
+    pub font_family: String,
+    pub font_size: f64,
+    pub color: String,
+    pub bold: bool,
+    /// Distance between baselines.
+    pub line_height: f64,
+    /// Distance from the top of a line box to its baseline.
+    pub ascent: f64,
+    /// Measured size of the whole block.
+    pub size: Size,
+}
+
+impl TextBlock {
+    /// Baseline y of each line, top to bottom.
+    pub fn baselines(&self) -> Vec<f64> {
+        let total = self.line_height * self.lines.len() as f64;
+        let top = self.center.y - total / 2.0;
+        // Center the glyph box (ascent + descent ~ font_size * 1.2) within each line box.
+        let lead = (self.line_height - self.font_size * 1.2) / 2.0;
+        (0..self.lines.len()).map(|i| top + i as f64 * self.line_height + lead + self.ascent).collect()
+    }
+}
+
+/// Stroke and fill resolved for one element.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct Paint {
+    /// Fill color, `"none"` for no fill.
+    pub fill: String,
+    pub fill_opacity: f64,
+    pub stroke: String,
+    pub stroke_width: f64,
+    /// SVG `stroke-dasharray`, if dashed.
+    pub dash: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct SceneNode {
+    pub id: String,
+    pub shape: NodeShape,
+    pub center: Point,
+    pub size: Size,
+    pub paint: Paint,
+    pub label: TextBlock,
+    /// Class names (from `classDef`/`class`/`:::`), emitted as CSS classes.
+    pub classes: Vec<String>,
+    /// Corner radius for rectangle nodes.
+    pub corner_radius: f64,
+}
+
+impl SceneNode {
+    pub fn rect(&self) -> Rect {
+        Rect::from_center(self.center, self.size)
+    }
+}
+
+/// One drawing command of an edge path (absolute coordinates).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum PathCmd {
+    MoveTo(Point),
+    LineTo(Point),
+    QuadTo(Point, Point),
+    CubicTo(Point, Point, Point),
+}
+
+impl PathCmd {
+    pub fn end(&self) -> Point {
+        match *self {
+            PathCmd::MoveTo(p) | PathCmd::LineTo(p) | PathCmd::QuadTo(_, p) | PathCmd::CubicTo(_, _, p) => p,
+        }
+    }
+}
+
+/// Decoration drawn at an edge end. `tip` is where it touches the node, `dir`
+/// the unit vector pointing into the node.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct EdgeHead {
+    pub kind: ArrowHead,
+    pub tip: Point,
+    pub dir: Point,
+    /// Length along `dir` the head occupies.
+    pub size: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct SceneEdge {
+    pub from: String,
+    pub to: String,
+    pub path: Vec<PathCmd>,
+    pub paint: Paint,
+    pub heads: Vec<EdgeHead>,
+    /// `false` for invisible (`~~~`) links: present for completeness, not drawn.
+    pub visible: bool,
+    pub label: Option<EdgeLabel>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct EdgeLabel {
+    pub text: TextBlock,
+    /// Backing rectangle behind the text.
+    pub rect: Rect,
+    pub background: String,
+    pub background_opacity: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct SceneCluster {
+    pub id: String,
+    pub rect: Rect,
+    pub paint: Paint,
+    pub corner_radius: f64,
+    pub title: TextBlock,
+    /// Backing behind the title (drawn above edges, so lines crossing it are masked).
+    pub title_background: String,
+    pub title_background_opacity: f64,
+    pub classes: Vec<String>,
+}
+
+impl Scene {
+    /// Bounding box of everything drawn.
+    pub fn content_bounds(&self) -> Option<Rect> {
+        let mut r: Option<Rect> = None;
+        let mut add = |x: Rect| r = Some(r.map_or(x, |a| a.union(&x)));
+        for c in &self.clusters {
+            add(c.rect);
+        }
+        for n in &self.nodes {
+            add(n.rect());
+        }
+        for e in &self.edges {
+            for c in &e.path {
+                let p = c.end();
+                add(Rect::new(p.x, p.y, 0.0, 0.0));
+            }
+            if let Some(l) = &e.label {
+                add(l.rect);
+            }
+        }
+        r
+    }
+}

@@ -1,0 +1,7 @@
+flowchart TD
+    A[Default] --> B[Hot]:::hot --> C[Cool]:::cool
+    B --> D[Custom]
+    classDef hot fill:#FDE2E1,stroke:#E5484D,color:#7A1E1E
+    classDef cool fill:#DDF3E4,stroke:#30A46C,color:#18432C
+    style D fill:#FFF4D6,stroke:#E2A336,stroke-width:2px,stroke-dasharray: 5 3
+    linkStyle 2 stroke:#E5484D,stroke-width:2px

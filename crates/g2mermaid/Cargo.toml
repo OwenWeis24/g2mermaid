@@ -1,0 +1,22 @@
+[package]
+name = "g2mermaid"
+description = "Pure-Rust Mermaid-compatible diagram renderer: Mermaid text to SVG, PNG or JSON"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["png", "json"]
+png = ["g2mermaid-render/png"]
+json = ["dep:serde_json", "g2mermaid-core/serde"]
+
+[dependencies]
+g2mermaid-core = { workspace = true }
+g2mermaid-parse = { workspace = true }
+g2mermaid-layout = { workspace = true }
+g2mermaid-render = { workspace = true, default-features = false }
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+insta = { workspace = true }
