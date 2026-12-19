@@ -3,12 +3,13 @@
 //! [`parse`] reads a whole Mermaid document: optional YAML-ish front matter,
 //! `%%{init: ...}%%` directives, comments, and the diagram itself. The diagram
 //! type is detected from its header keyword. Each diagram type has its own
-//! hand-written parser module (only flowcharts so far).
+//! hand-written parser module (flowchart, sequence).
 //!
 //! Errors carry a 1-based line and column and never panic on bad input.
 
 mod config;
 mod flowchart;
+mod sequence;
 mod text;
 
 use g2mermaid_core::{Diagram, Document};
@@ -56,12 +57,13 @@ pub fn parse(src: &str) -> Result<Document, ParseError> {
 
     let diagram = match keyword.as_str() {
         "graph" | "flowchart" | "flowchart-elk" => Diagram::Flowchart(flowchart::parse_flowchart(&lines[first..])?),
+        "sequenceDiagram" => Diagram::Sequence(sequence::parse_sequence(&lines[first..])?),
         "" => return Err(ParseError::new(lines[first].no, 1, "expected a diagram type such as `flowchart`")),
         other => {
             return Err(ParseError::new(
                 lines[first].no,
                 1,
-                format!("diagram type `{other}` is not supported yet (supported: flowchart, graph)"),
+                format!("diagram type `{other}` is not supported yet (supported: flowchart, graph, sequenceDiagram)"),
             ))
         }
     };

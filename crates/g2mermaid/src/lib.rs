@@ -13,12 +13,12 @@
 //! The pipeline is `parse -> layout -> render`; each step is exposed so hosts
 //! can stop anywhere (for example take the [`Scene`] and draw it natively).
 //!
-//! Supported diagram types: flowchart (`flowchart` / `graph`). See the
+//! Supported diagram types: flowchart (`flowchart` / `graph`) and sequence (`sequenceDiagram`). See the
 //! repository's `docs/ROADMAP.md` for what comes next.
 
 pub use g2mermaid_core as core;
 pub use g2mermaid_core::{Diagram, Document, Scene, TextMeasurer, Theme};
-pub use g2mermaid_layout::{EdgeStyle, LayoutOptions, Spacing};
+pub use g2mermaid_layout::{EdgeStyle, LayoutOptions, SequenceSpacing, Spacing};
 pub use g2mermaid_parse::ParseError;
 pub use g2mermaid_render::SvgOptions;
 
@@ -144,6 +144,7 @@ pub fn layout(doc: &Document, opts: &Options) -> Scene {
     let theme = resolve_theme(doc, opts);
     match &doc.diagram {
         Diagram::Flowchart(fc) => g2mermaid_layout::layout_flowchart(fc, &theme, &opts.layout, &opts.measurer),
+        Diagram::Sequence(sq) => g2mermaid_layout::layout_sequence(sq, &theme, &opts.layout, &opts.measurer),
     }
 }
 

@@ -19,12 +19,12 @@ renders of every example before and after.
 crates/
   g2mermaid-core     shared types: AST, geometry, Scene, Theme, shapes, icons, text metrics (+ embedded font)
   g2mermaid-parse    Mermaid parser (front matter, %%{init}%%, flowchart syntax)
-  g2mermaid-layout   layered layout engine + flowchart -> Scene
+  g2mermaid-layout   layered layout engine, flowchart -> Scene, sequence -> Scene
   g2mermaid-render   Scene -> SVG, SVG -> PNG (resvg), SVG -> PDF (svg2pdf)
   g2mermaid          public facade crate (what users depend on)
   g2mermaid-cli      the `g2mermaid` binary
-examples/            sample diagrams (.mmd), also used by tests
-gallery/             generated renders of the examples
+examples/            sample diagrams (.mmd) per type (flowchart/, sequence/), also used by tests
+gallery/             generated renders of the examples (non-flowchart names are prefixed, e.g. sequence-01-basic)
 docs/                syntax support, themes, architecture, roadmap, README images
 assets/fonts/        embedded Lato font and its license (SIL OFL 1.1)
 ```
@@ -34,9 +34,11 @@ assets/fonts/        embedded Lato font and its license (SIL OFL 1.1)
 `docs/images/` holds light and dark renders of a few examples, regenerated with:
 
 ```sh
-for t in light dark; do for e in 05-ci-pipeline 12-rich-labels 13-subgraph-direction 02-shapes; do
+for t in light dark; do for e in 05-ci-pipeline 12-rich-labels 13-subgraph-direction; do
   ./target/release/g2mermaid examples/flowchart/$e.mmd -t $t -s 2 -o docs/images/${e#*-}-$t.png
-done; done
+done
+./target/release/g2mermaid examples/sequence/02-checkout.mmd -t $t -s 2 -o docs/images/sequence-$t.png
+done
 ```
 
 ## Picking up the work

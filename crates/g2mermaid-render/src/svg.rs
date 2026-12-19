@@ -1,6 +1,6 @@
 use g2mermaid_core::flowchart::ArrowHead;
 use g2mermaid_core::geom::Point;
-use g2mermaid_core::scene::{EdgeHead, Paint, PathCmd, Scene, SceneNode, TextBlock, TextSpan};
+use g2mermaid_core::scene::{EdgeHead, Paint, PathCmd, Scene, SceneItem, SceneNode, TextBlock, TextSpan};
 use g2mermaid_core::shape::{cylinder_ry, round_radius, NodeShape};
 use std::fmt::Write;
 
@@ -188,6 +188,51 @@ fn path_d(cmds: &[PathCmd]) -> String {
     d
 }
 
+fn item(out: &mut String, it: &SceneItem) {
+    match it {
+        SceneItem::Rect { rect, radius, paint, class } => {
+            let rx = if *radius > 0.0 { format!(r#" rx="{}""#, f(*radius)) } else { String::new() };
+            let _ = write!(
+                out,
+                r#"<rect class="{}" x="{}" y="{}" width="{}" height="{}"{rx}{}/>"#,
+                esc(class),
+                f(rect.x),
+                f(rect.y),
+                f(rect.w),
+                f(rect.h),
+                paint_attrs(paint)
+            );
+        }
+        SceneItem::Path { path, closed, paint, class } => {
+            let z = if *closed { " Z" } else { "" };
+            let mut p = paint.clone();
+            if !closed {
+                p.fill = "none".into();
+            }
+            let _ = write!(
+                out,
+                r#"<path class="{}" d="{}{z}"{} stroke-linecap="round" stroke-linejoin="round"/>"#,
+                esc(class),
+                path_d(path),
+                paint_attrs(&p)
+            );
+        }
+        SceneItem::Ellipse { center, rx, ry, paint, class } => {
+            let _ = write!(
+                out,
+                r#"<ellipse class="{}" cx="{}" cy="{}" rx="{}" ry="{}"{}/>"#,
+                esc(class),
+                f(center.x),
+                f(center.y),
+                f(*rx),
+                f(*ry),
+                paint_attrs(paint)
+            );
+        }
+        SceneItem::Text { text: t, class } => text(out, t, class),
+    }
+}
+
 fn polygon(pts: &[Point], c: Point) -> String {
     pts.iter().map(|p| format!("{},{}", f(p.x + c.x), f(p.y + c.y))).collect::<Vec<_>>().join(" ")
 }
@@ -348,16 +393,25 @@ pub fn to_svg(scene: &Scene, opts: &SvgOptions) -> String {
     let (w, h) = (f(scene.width), f(scene.height));
     let p = sanitize_id(&opts.id_prefix);
     let size = if opts.fixed_size { format!(r#" width="{w}" height="{h}""#) } else { String::new() };
+    let kind = if scene.kind.is_empty() { "diagram".to_string() } else { sanitize_id(&scene.kind) };
     let aria = opts.title.as_ref().map(|t| format!(r#" aria-label="{}""#, esc(t))).unwrap_or_default();
     let _ = write!(
         o,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" class="g2mermaid flowchart" id="{p}"{size} viewBox="0 0 {w} {h}" role="img"{aria}>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" class="g2mermaid {kind}" id="{p}"{size} viewBox="0 0 {w} {h}" role="img"{aria}>"#
     );
     if let Some(t) = &opts.title {
         let _ = write!(o, "<title>{}</title>", esc(t));
     }
     if let Some(bg) = opts.background.as_ref().or(scene.background.as_ref()) {
         let _ = write!(o, r#"<rect class="background" width="100%" height="100%" fill="{}"/>"#, esc(bg));
+    }
+
+    if !scene.items.is_empty() {
+        o.push_str(r#"<g class="items">"#);
+        for it in &scene.items {
+            item(&mut o, it);
+        }
+        o.push_str("</g>");
     }
 
     o.push_str(r#"<g class="clusters">"#);

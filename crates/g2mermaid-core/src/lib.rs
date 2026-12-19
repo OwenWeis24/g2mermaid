@@ -6,7 +6,7 @@
 //! source text --parse--> Diagram (AST) --layout--> Scene --render--> SVG / PNG / JSON
 //! ```
 //!
-//! * [`flowchart`] holds the flowchart AST produced by `g2mermaid-parse`.
+//! * [`flowchart`] and [`sequence`] hold the ASTs produced by `g2mermaid-parse`.
 //! * [`scene`] is the fully positioned, fully styled result of layout. Renderers
 //!   only translate it into an output format; they make no layout decisions.
 //! * [`theme`] holds the visual settings (colors, fonts) layout resolves into the scene.
@@ -19,6 +19,7 @@ pub mod flowchart;
 pub mod geom;
 pub mod icons;
 pub mod scene;
+pub mod sequence;
 pub mod shape;
 pub mod text;
 pub mod theme;
@@ -33,6 +34,7 @@ pub use theme::Theme;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Diagram {
     Flowchart(Flowchart),
+    Sequence(sequence::Sequence),
 }
 
 /// Settings found in the diagram source itself (front matter or `%%{init: ...}%%`).

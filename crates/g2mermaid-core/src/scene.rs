@@ -15,12 +15,19 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Scene {
+    /// Diagram type (`flowchart`, `sequence`), written as a CSS class on the SVG root.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub kind: String,
     pub width: f64,
     pub height: f64,
     /// Background fill; `None` = transparent.
     pub background: Option<String>,
     /// Drawn first, outermost first (parents before children).
     pub clusters: Vec<SceneCluster>,
+    /// Free-standing shapes and text, drawn first, in order (sequence diagrams
+    /// and other diagram types that are not nodes and edges).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub items: Vec<SceneItem>,
     pub edges: Vec<SceneEdge>,
     pub nodes: Vec<SceneNode>,
 }
@@ -202,5 +209,96 @@ impl Scene {
             }
         }
         r
+    }
+}
+
+/// A free-standing drawing primitive.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum SceneItem {
+    Rect {
+        rect: Rect,
+        radius: f64,
+        paint: Paint,
+        class: String,
+    },
+    /// An open (stroked) or closed (filled and stroked) path.
+    Path {
+        path: Vec<PathCmd>,
+        closed: bool,
+        paint: Paint,
+        class: String,
+    },
+    Ellipse {
+        center: Point,
+        rx: f64,
+        ry: f64,
+        paint: Paint,
+        class: String,
+    },
+    Text {
+        text: TextBlock,
+        class: String,
+    },
+}
+
+impl SceneItem {
+    /// Move by `(dx, dy)`.
+    pub fn translate(&mut self, dx: f64, dy: f64) {
+        let t = |p: &mut Point| {
+            p.x += dx;
+            p.y += dy;
+        };
+        match self {
+            SceneItem::Rect { rect, .. } => {
+                rect.x += dx;
+                rect.y += dy;
+            }
+            SceneItem::Path { path, .. } => {
+                for c in path {
+                    match c {
+                        PathCmd::MoveTo(p) | PathCmd::LineTo(p) => t(p),
+                        PathCmd::QuadTo(a, p) => {
+                            t(a);
+                            t(p);
+                        }
+                        PathCmd::CubicTo(a, b, p) => {
+                            t(a);
+                            t(b);
+                            t(p);
+                        }
+                    }
+                }
+            }
+            SceneItem::Ellipse { center, .. } => t(center),
+            SceneItem::Text { text, .. } => t(&mut text.center),
+        }
+    }
+
+    /// Bounding box (text uses its measured size).
+    pub fn bounds(&self) -> Rect {
+        match self {
+            SceneItem::Rect { rect, .. } => *rect,
+            SceneItem::Path { path, .. } => {
+                let pts: Vec<Point> = path
+                    .iter()
+                    .flat_map(|c| match *c {
+                        PathCmd::MoveTo(p) | PathCmd::LineTo(p) => vec![p],
+                        PathCmd::QuadTo(a, p) => vec![a, p],
+                        PathCmd::CubicTo(a, b, p) => vec![a, b, p],
+                    })
+                    .collect();
+                let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                for p in pts {
+                    x0 = x0.min(p.x);
+                    y0 = y0.min(p.y);
+                    x1 = x1.max(p.x);
+                    y1 = y1.max(p.y);
+                }
+                Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0))
+            }
+            SceneItem::Ellipse { center, rx, ry, .. } => Rect::new(center.x - rx, center.y - ry, 2.0 * rx, 2.0 * ry),
+            SceneItem::Text { text, .. } => Rect::from_center(text.center, text.size),
+        }
     }
 }

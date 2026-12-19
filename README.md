@@ -12,8 +12,8 @@ A pure-Rust renderer for [Mermaid](https://mermaid.js.org) diagrams. Mermaid tex
 
 ## Features
 
-- **Standard syntax.** Reads `.mmd` files and ```` ```mermaid ```` blocks in Markdown: every classic flowchart shape, link type and label form, subgraphs, `classDef`, `style`, `linkStyle`, front matter and `%%{init}%%` directives.
-- **Clean layout.** A layered engine written for this project. Chains stay straight, boxes in a chain share one width, branches split from one point and turn at one height, and labels get their own space.
+- **Standard syntax.** Reads `.mmd` files and ```` ```mermaid ```` blocks in Markdown, with front matter and `%%{init}%%` directives. Flowcharts cover every classic shape, link type and label form, subgraphs, `classDef`, `style` and `linkStyle`. Sequence diagrams cover participant types, every message kind, activations, notes, blocks, boxes, autonumbering and create/destroy.
+- **Clean layout.** Engines written for this project. In flowcharts, chains stay straight, boxes in a chain share one width, and branches split from one point and turn at one height. In sequence diagrams, participant boxes share one size and lifelines are spaced to fit every label.
 - **Fits any page.** Transparent backgrounds, four built-in themes, custom themes in TOML or JSON, and Mermaid `themeVariables`.
 - **Exact text.** Labels are measured with an embedded font (Lato), so boxes fit their text in every format. Long labels wrap at 200 px.
 - **Rich labels.** Bold and italic, `fa:fa-name` icons drawn as vector paths, and `click` links with tooltips.
@@ -22,10 +22,10 @@ A pure-Rust renderer for [Mermaid](https://mermaid.js.org) diagrams. Mermaid tex
 
 | | | |
 | :---: | :---: | :---: |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rich-labels-dark.png"><img alt="Labels with bold, italic, icons and wrapping" src="docs/images/rich-labels-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/subgraph-direction-dark.png"><img alt="Left-to-right subgraphs inside a top-to-bottom chart" src="docs/images/subgraph-direction-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/shapes-dark.png"><img alt="The fourteen node shapes" src="docs/images/shapes-light.png"></picture> |
-| Bold, italic, icons and wrapping | Subgraphs with their own direction | Node shapes |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rich-labels-dark.png"><img alt="Labels with bold, italic, icons and wrapping" src="docs/images/rich-labels-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/subgraph-direction-dark.png"><img alt="Left-to-right subgraphs inside a top-to-bottom chart" src="docs/images/subgraph-direction-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sequence-dark.png"><img alt="A sequence diagram with activations, an alt block and autonumbering" src="docs/images/sequence-light.png"></picture> |
+| Bold, italic, icons and wrapping | Subgraphs with their own direction | Sequence diagram |
 
-Flowcharts (`flowchart` and `graph`) are supported today. Other diagram types follow; see the [roadmap](docs/ROADMAP.md).
+Flowcharts (`flowchart`, `graph`) and sequence diagrams (`sequenceDiagram`) are supported today. Other diagram types follow; see the [roadmap](docs/ROADMAP.md).
 
 ## Usage
 
@@ -70,9 +70,10 @@ cargo build --release
 
 | Guide | Contents |
 | --- | --- |
-| [Flowchart syntax](docs/FLOWCHART_SYNTAX.md) | What is supported, and how it differs from Mermaid |
+| [Flowchart syntax](docs/FLOWCHART_SYNTAX.md) | Supported flowchart syntax, and differences from Mermaid |
+| [Sequence syntax](docs/SEQUENCE_SYNTAX.md) | Supported sequence diagram syntax, and layout rules |
 | [Themes](docs/THEMES.md) | Built-in themes, custom theme files and `themeVariables` |
-| [Architecture](docs/ARCHITECTURE.md) | Crates, pipeline and the layout engine |
+| [Architecture](docs/ARCHITECTURE.md) | Crates, pipeline and the layout engines |
 | [Roadmap](docs/ROADMAP.md) | Status, known limitations and next steps |
 | [Development](docs/DEVELOPMENT.md) | Checks, repository layout and the gallery |
 

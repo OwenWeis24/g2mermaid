@@ -23,7 +23,10 @@ fn main() {
          <h1>g2mermaid gallery</h1><p>Transparent output shown on a light and a dark page.</p>",
     );
     for f in files {
-        let name = f.file_stem().unwrap().to_string_lossy().to_string();
+        // Flowcharts keep their bare names; other types are prefixed (`sequence-01-basic`).
+        let stem = f.file_stem().unwrap().to_string_lossy().to_string();
+        let kind = f.parent().and_then(|p| p.file_name()).map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+        let name = if kind == "flowchart" { stem } else { format!("{kind}-{stem}") };
         let src = std::fs::read_to_string(&f).unwrap();
         let _ = write!(html, "<h2>{name}</h2><div class=row>");
         for theme in ["light", "dark"] {

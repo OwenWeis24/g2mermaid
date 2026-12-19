@@ -267,10 +267,12 @@ pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: 
     }
 
     Scene {
+        kind: "flowchart".into(),
         width: out.width,
         height: out.height,
         background: theme.background.clone(),
         clusters,
+        items: Vec::new(),
         edges,
         nodes: scene_nodes,
     }

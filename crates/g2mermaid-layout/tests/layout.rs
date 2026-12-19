@@ -2,7 +2,7 @@ use g2mermaid_core::{Diagram, TextMeasurer, Theme};
 use g2mermaid_layout::{layout_flowchart, EdgeStyle, LayoutOptions};
 
 fn scene(src: &str, style: EdgeStyle) -> g2mermaid_core::Scene {
-    let Diagram::Flowchart(fc) = g2mermaid_parse::parse(src).unwrap().diagram;
+    let Diagram::Flowchart(fc) = g2mermaid_parse::parse(src).unwrap().diagram else { panic!("not a flowchart") };
     let mut o = LayoutOptions::default();
     o.spacing.edge_style = style;
     layout_flowchart(&fc, &Theme::light(), &o, &TextMeasurer::default_font())
@@ -40,7 +40,7 @@ fn no_node_overlaps_and_inside_canvas() {
 fn clusters_contain_their_nodes_and_exclude_others() {
     let src = SAMPLES[2];
     let s = scene(src, EdgeStyle::Orthogonal);
-    let Diagram::Flowchart(fc) = g2mermaid_parse::parse(src).unwrap().diagram;
+    let Diagram::Flowchart(fc) = g2mermaid_parse::parse(src).unwrap().diagram else { panic!("not a flowchart") };
     for c in &s.clusters {
         let sg = fc.subgraphs.iter().find(|g| g.id == c.id).unwrap();
         for n in &s.nodes {
@@ -130,4 +130,65 @@ fn long_labels_wrap() {
     );
     let n = &s.nodes[0];
     assert!(n.label.lines.len() >= 3 && n.label.size.w <= 200.01);
+}
+
+fn seq(src: &str) -> g2mermaid_core::Scene {
+    let Diagram::Sequence(sq) = g2mermaid_parse::parse(src).unwrap().diagram else { panic!("not a sequence diagram") };
+    g2mermaid_layout::layout_sequence(&sq, &Theme::light(), &LayoutOptions::default(), &TextMeasurer::default_font())
+}
+
+fn items_of(s: &g2mermaid_core::Scene, class: &str) -> Vec<g2mermaid_core::Rect> {
+    s.items
+        .iter()
+        .filter(|i| match i {
+            g2mermaid_core::scene::SceneItem::Rect { class: c, .. }
+            | g2mermaid_core::scene::SceneItem::Path { class: c, .. }
+            | g2mermaid_core::scene::SceneItem::Text { class: c, .. }
+            | g2mermaid_core::scene::SceneItem::Ellipse { class: c, .. } => c == class,
+        })
+        .map(|i| i.bounds())
+        .collect()
+}
+
+#[test]
+fn sequence_boxes_are_uniform_and_separate() {
+    let s = seq("sequenceDiagram\nparticipant A as A very long participant name\nparticipant B\nA->>B: a message label that is quite long indeed\nB-->>A: ok");
+    let boxes = items_of(&s, "actor");
+    assert_eq!(boxes.len(), 4, "header and footer for each participant");
+    for b in &boxes {
+        assert!((b.w - boxes[0].w).abs() < 0.01 && (b.h - boxes[0].h).abs() < 0.01, "boxes differ in size");
+        assert!(b.x >= 0.0 && b.right() <= s.width + 0.01 && b.bottom() <= s.height + 0.01);
+    }
+    let (a, b) = (boxes[0], boxes[1]);
+    assert!(a.right() < b.x || b.right() < a.x, "participant boxes overlap");
+    // The long label fits between the two lifelines.
+    let texts = items_of(&s, "message-text");
+    let lifelines = items_of(&s, "lifeline");
+    let (l0, l1) = (lifelines[0].x.min(lifelines[1].x), lifelines[0].x.max(lifelines[1].x));
+    assert!(texts[0].x >= l0 && texts[0].right() <= l1);
+}
+
+#[test]
+fn sequence_frames_contain_their_messages() {
+    let s = seq("sequenceDiagram\nA->>B: one\nloop forever\n  B->>C: two\n  opt maybe\n    C->>C: three\n  end\nend");
+    let frames = items_of(&s, "frame frame-loop");
+    let inner = items_of(&s, "frame frame-opt");
+    let (outer, inner) = (frames[0], inner[0]);
+    assert!(outer.x < inner.x && outer.right() > inner.right() && outer.y < inner.y && outer.bottom() > inner.bottom());
+    let lines = items_of(&s, "message-line");
+    for l in &lines[1..] {
+        assert!(l.x >= outer.x && l.right() <= outer.right() && l.y > outer.y && l.bottom() < outer.bottom());
+    }
+    assert!(lines[0].bottom() < outer.y, "first message is above the loop");
+}
+
+#[test]
+fn sequence_activations_attach_messages() {
+    let s = seq("sequenceDiagram\nA->>+B: call\nB-->>-A: return");
+    let act = items_of(&s, "activation")[0];
+    let lines = items_of(&s, "message-line");
+    // The call ends at the bar's left edge (minus the arrowhead), the return starts at it.
+    assert!((lines[0].right() + 9.0 * 0.8 - act.x).abs() < 0.5);
+    assert!((lines[1].right() - act.x).abs() < 0.5);
+    assert!(act.y <= lines[0].y + 0.01 && act.bottom() >= lines[1].y - 0.01);
 }

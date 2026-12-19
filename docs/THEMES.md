@@ -21,10 +21,13 @@ Missing keys fall back to the light theme. JSON files (`.json`) work too.
 | Key | Meaning |
 | --- | --- |
 | `font_family`, `font_size` | SVG font list (keep `Lato` first to match measurement), size in px |
-| `node_fill`, `node_stroke`, `node_stroke_width`, `node_text`, `node_corner_radius` | nodes |
-| `edge_stroke`, `edge_stroke_width`, `edge_text` | links and their labels |
-| `edge_label_background`, `edge_label_background_opacity` | backing behind link labels |
-| `cluster_fill`, `cluster_fill_opacity`, `cluster_stroke`, `cluster_stroke_width`, `cluster_text`, `cluster_corner_radius` | subgraphs |
+| `node_fill`, `node_stroke`, `node_stroke_width`, `node_text`, `node_corner_radius` | nodes, and sequence participants |
+| `edge_stroke`, `edge_stroke_width`, `edge_text` | links and sequence messages, and their labels |
+| `edge_label_background`, `edge_label_background_opacity` | backing behind link, message and frame labels |
+| `cluster_fill`, `cluster_fill_opacity`, `cluster_stroke`, `cluster_stroke_width`, `cluster_text`, `cluster_corner_radius` | subgraphs and sequence `box` groups |
+| `note_fill`, `note_stroke`, `note_text` | sequence notes |
+| `activation_fill`, `activation_stroke` | sequence activation bars |
+| `frame_stroke`, `frame_tab_fill`, `frame_text` | sequence block frames (`loop`, `alt`, ...) and lifelines |
 | `background` | page color; omit for transparent |
 
 ## Mermaid `themeVariables` mapping
@@ -34,3 +37,9 @@ Missing keys fall back to the light theme. JSON files (`.json`) work too.
 `edgeLabelBackground` → edge_label_background, `clusterBkg` → cluster_fill,
 `clusterBorder` → cluster_stroke, `titleColor` → cluster_text, `textColor` → edge and cluster text,
 `fontFamily`, `fontSize`, `background`.
+
+Sequence diagrams: `actorBkg`, `actorBorder`, `actorTextColor` → node colors, `signalColor` →
+edge_stroke, `signalTextColor` → edge_text, `noteBkgColor`, `noteBorderColor`, `noteTextColor` →
+note colors, `activationBkgColor`, `activationBorderColor` → activation colors,
+`labelBoxBkgColor` → frame_tab_fill, `labelBoxBorderColor` → frame_stroke,
+`labelTextColor`/`loopTextColor` → frame_text.

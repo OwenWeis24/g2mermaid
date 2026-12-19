@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    actor Customer
+    participant Web as Web app
+    participant API
+    participant Pay as Payments
+    participant DB@{ "type": "database" } as Orders DB
+    Customer->>+Web: Place order
+    Web->>+API: POST /orders
+    API->>DB: Insert pending order
+    API->>+Pay: Charge card
+    alt payment accepted
+        Pay-->>API: Approved
+        API->>DB: Mark order paid
+        API-->>Web: 201 Created
+        Web-->>Customer: Show confirmation
+    else payment declined
+        Pay-->>API: Declined
+        API-->>Web: 402 Payment required
+        Web-->>Customer: Ask for another card
+    end
+    deactivate Pay
+    deactivate API
+    deactivate Web
+    Note over Web,API: Every request carries a trace id

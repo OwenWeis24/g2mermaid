@@ -113,6 +113,30 @@ crossed least, on a soft backing drawn above the edges.
 **Links**: `click` directives become `SceneNode::link`; the SVG wraps the node in `<a>` with a
 `<title>` tooltip. The parser drops any URL scheme other than http(s)/mailto.
 
+## Sequence diagrams (`g2mermaid-layout/src/sequence.rs`)
+
+Sequence diagrams do not use the layered engine. The AST (`core/src/sequence.rs`) is a list of
+participants plus a flat list of events in source order; blocks are start/section/end events.
+
+1. **Sizes**: one width for every participant box (widest label, at least `actor_min_width`) and
+   one header height; headers are bottom-aligned so all lifelines start at the same height.
+2. **Horizontal**: constraints `x[b] - x[a] >= d` for neighbors (box width + gap, plus group
+   padding), every message label between its two lifelines, self-messages and notes beside a
+   lifeline, and group titles. Solved left to right in one pass (every constraint has `a < b`).
+3. **Vertical**: one pass over the events with a cursor `y`. Messages put their text above the
+   line; an `Activate` right after a message makes the arrow end at the new bar. Open activation
+   bars are a stack per participant (nested bars shift right by `activation_step`). Open blocks
+   are a stack of frames that record the horizontal extent of everything drawn inside them;
+   on `end` a frame takes that extent (at least its participants' box widths) plus padding, and
+   its parent grows by `frame_nesting`. `create`d participants get their box at their first
+   message; `destroy` ends the lifeline at the next message with a cross.
+4. **Output**: everything becomes `SceneItem`s (`Scene::items`) in drawing order: groups,
+   `rect` highlights, lifelines, frames, activation bars, frame labels, messages, notes,
+   participants. Finally all items are translated so the drawing starts at the margin.
+
+The SVG writer draws `Scene::items` before clusters, edges and nodes, and writes `scene.kind`
+as a class on the root element (`g2mermaid sequence`).
+
 ## Tests
 
 - Parser unit tests (syntax coverage, error positions) in each parser module.

@@ -11,7 +11,8 @@ Last updated: 2026-12-19.
 | M2 | Flowchart layout + SVG + themes + transparent output, PNG, JSON scene, CLI, gallery | done (owner reviewed against mermaid.js; consistency fixes made) |
 | M3 | PDF export, label wrapping, bold/italic, icons, `click` links, subgraph `direction`, title placement | done |
 | M4 | Hardening: fuzzing (`cargo-fuzz` on the parser), `proptest` random graphs, crossing-count regression benchmark, better errors, API docs | planned |
-| M5+ | Other diagrams, one at a time, each with parser, layout, examples, gallery checkpoint: sequence, class, state, ER, then pie, gantt, mindmap, timeline, gitgraph, quadrant | planned |
+| M5 | Sequence diagrams: full syntax (participants and types, all message kinds, activations, notes, blocks, boxes, autonumber, create/destroy) | done |
+| M6+ | Other diagrams, one at a time, each with parser, layout, examples, gallery checkpoint: state, class, ER, then gantt, timeline, pie, mindmap, gitgraph, quadrant | planned |
 
 ## Known limitations (flowcharts) and ideas to fix them
 
@@ -42,5 +43,11 @@ Last updated: 2026-12-19.
 1. M4 hardening: fuzz the parser, random-graph property tests (no overlaps, edges end on
    outlines), a crossing-count benchmark over `examples/`.
 2. Optional polish: embedded font in SVG, real bold/italic faces, network-simplex ranking.
-3. Next diagram type: state or class diagrams can reuse `layered::layout`; sequence diagrams need
-   their own engine (lifelines + messages).
+3. Next diagram type: state, then class and ER diagrams. All can reuse `layered::layout` (state
+   diagrams map closely onto flowcharts; class and ER need multi-compartment boxes).
+
+## Known limitations (sequence diagrams)
+
+- Messages and notes are not wrapped automatically; use `<br>`.
+- Boundary, control and entity glyphs are simplified.
+- Very long single messages between neighbors widen the gap for the whole diagram (as in Mermaid).

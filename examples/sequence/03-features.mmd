@@ -1,0 +1,40 @@
+---
+title: Message types, blocks and groups
+---
+sequenceDiagram
+    box rgb(238, 243, 255) Client side
+        participant U as Browser
+        participant SW as Service worker
+    end
+    box Server side
+        participant S as Server
+        participant Q@{ "type": "queue" } as Jobs
+    end
+    U->>SW: fetch()
+    SW-)S: background sync
+    S--)Q: enqueue
+    U-xS: dropped request
+    U<<->>S: websocket
+    par notify
+        S->>U: push
+    and log
+        S->>S: write audit log
+    end
+    critical acquire lock
+        S->>Q: lock
+    option timeout
+        S-->>U: retry later
+    end
+    break queue full
+        Q--xS: reject
+    end
+    rect rgba(91, 123, 213, 0.12)
+        opt cached
+            SW-->>U: cached response
+        end
+    end
+    create participant W as Worker
+    Q->>W: spawn
+    W-->>Q: done
+    destroy W
+    Q-xW: stop

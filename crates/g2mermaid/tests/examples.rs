@@ -4,14 +4,21 @@ use g2mermaid::Options;
 use std::path::Path;
 
 fn examples() -> Vec<(String, String)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flowchart");
-    let mut v: Vec<_> = std::fs::read_dir(dir)
-        .unwrap()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "mmd"))
-        .map(|p| (p.file_stem().unwrap().to_string_lossy().to_string(), std::fs::read_to_string(&p).unwrap()))
-        .collect();
+    let mut v = Vec::new();
+    for kind in ["flowchart", "sequence"] {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(kind);
+        v.extend(
+            std::fs::read_dir(dir)
+                .unwrap()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "mmd"))
+                .map(|p| {
+                    let name = format!("{kind}/{}", p.file_stem().unwrap().to_string_lossy());
+                    (name, std::fs::read_to_string(&p).unwrap())
+                }),
+        );
+    }
     v.sort();
     v
 }
@@ -48,6 +55,14 @@ fn source_theme_is_applied() {
 
 #[test]
 fn svg_snapshot_basic() {
-    let (_, src) = examples().into_iter().find(|(n, _)| n == "01-basic").unwrap();
+    let (_, src) = examples().into_iter().find(|(n, _)| n == "flowchart/01-basic").unwrap();
     insta::assert_snapshot!(g2mermaid::render_svg(&src, &Options::default()).unwrap());
+}
+
+#[test]
+fn svg_snapshot_sequence() {
+    let src = include_str!("../../../examples/sequence/01-basic.mmd");
+    let svg = g2mermaid::render_svg(src, &Options { system_fonts: false, ..Default::default() }).unwrap();
+    assert!(svg.contains("class=\"g2mermaid sequence\""));
+    insta::assert_snapshot!(svg);
 }

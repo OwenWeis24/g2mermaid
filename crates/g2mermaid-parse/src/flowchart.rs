@@ -888,6 +888,7 @@ mod tests {
     fn fc(src: &str) -> Flowchart {
         match crate::parse(src).unwrap().diagram {
             g2mermaid_core::Diagram::Flowchart(f) => f,
+            _ => panic!("not a flowchart"),
         }
     }
 

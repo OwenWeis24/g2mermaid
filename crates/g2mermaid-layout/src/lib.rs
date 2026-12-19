@@ -1,14 +1,16 @@
 //! Layout engines for g2mermaid.
 //!
 //! [`layout_flowchart`] turns a flowchart AST into a fully positioned and styled
-//! [`Scene`](g2mermaid_core::Scene). The heavy lifting is done by the generic layered engine in
+//! [`Scene`](g2mermaid_core::Scene); [`layout_sequence`] does the same for sequence diagrams. The heavy lifting is done by the generic layered engine in
 //! [`layered`], which later diagram types (state, class, ER) can reuse.
 
 pub mod flowchart;
 pub mod layered;
+pub mod sequence;
 
 pub use flowchart::layout_flowchart;
 pub use layered::{EdgeStyle, Spacing};
+pub use sequence::{layout_sequence, SequenceSpacing};
 
 use g2mermaid_core::geom::Size;
 use g2mermaid_core::icons::IconSet;
@@ -26,6 +28,8 @@ pub struct LayoutOptions {
     pub wrap_width: Option<f64>,
     /// Icons available to `fa:fa-name` references in labels.
     pub icons: IconSet,
+    /// Spacing for sequence diagrams.
+    pub sequence: SequenceSpacing,
 }
 
 impl Default for LayoutOptions {
@@ -36,6 +40,7 @@ impl Default for LayoutOptions {
             label_padding: Size::new(5.0, 2.0),
             wrap_width: Some(200.0),
             icons: IconSet::builtin(),
+            sequence: SequenceSpacing::default(),
         }
     }
 }

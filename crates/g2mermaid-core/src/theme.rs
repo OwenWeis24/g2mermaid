@@ -35,6 +35,18 @@ pub struct Theme {
     pub cluster_text: String,
     pub cluster_corner_radius: f64,
 
+    /// Sequence diagram notes.
+    pub note_fill: String,
+    pub note_stroke: String,
+    pub note_text: String,
+    /// Sequence diagram activation bars.
+    pub activation_fill: String,
+    pub activation_stroke: String,
+    /// Sequence diagram block frames (`loop`, `alt`, ...) and their keyword tab.
+    pub frame_stroke: String,
+    pub frame_tab_fill: String,
+    pub frame_text: String,
+
     /// Page background. `None` (the default) means transparent.
     pub background: Option<String>,
 }
@@ -85,6 +97,14 @@ impl Theme {
             cluster_stroke_width: 1.2,
             cluster_text: "#475569".into(),
             cluster_corner_radius: 6.0,
+            note_fill: "#FEF7D6".into(),
+            note_stroke: "#E0C25E".into(),
+            note_text: "#3F3A26".into(),
+            activation_fill: "#E3EAFB".into(),
+            activation_stroke: "#5B7BD5".into(),
+            frame_stroke: "#94A3B8".into(),
+            frame_tab_fill: "#E2E8F0".into(),
+            frame_text: "#334155".into(),
             background: None,
         }
     }
@@ -104,6 +124,14 @@ impl Theme {
             cluster_fill_opacity: 0.25,
             cluster_stroke: "#475569".into(),
             cluster_text: "#CBD5E1".into(),
+            note_fill: "#3A3423".into(),
+            note_stroke: "#A88B3F".into(),
+            note_text: "#F3EBCB".into(),
+            activation_fill: "#2A3B5C".into(),
+            activation_stroke: "#7C9CF0".into(),
+            frame_stroke: "#64748B".into(),
+            frame_tab_fill: "#334155".into(),
+            frame_text: "#E2E8F0".into(),
             ..Theme::light()
         }
     }
@@ -120,6 +148,14 @@ impl Theme {
             cluster_fill: "#FAFAFA".into(),
             cluster_stroke: "#D4D4D8".into(),
             cluster_text: "#52525B".into(),
+            note_fill: "#FAFAF5".into(),
+            note_stroke: "#A1A1AA".into(),
+            note_text: "#27272A".into(),
+            activation_fill: "#E4E4E7".into(),
+            activation_stroke: "#71717A".into(),
+            frame_stroke: "#A1A1AA".into(),
+            frame_tab_fill: "#F4F4F5".into(),
+            frame_text: "#3F3F46".into(),
             ..Theme::light()
         }
     }
@@ -137,6 +173,14 @@ impl Theme {
             cluster_fill_opacity: 0.0,
             cluster_stroke: "#111111".into(),
             cluster_text: "#111111".into(),
+            note_fill: "none".into(),
+            note_stroke: "#111111".into(),
+            note_text: "#111111".into(),
+            activation_fill: "#FFFFFF".into(),
+            activation_stroke: "#111111".into(),
+            frame_stroke: "#111111".into(),
+            frame_tab_fill: "none".into(),
+            frame_text: "#111111".into(),
             ..Theme::light()
         }
     }
@@ -164,6 +208,19 @@ impl Theme {
                     self.edge_text = v.clone();
                     self.cluster_text = v;
                 }
+                "actorBkg" => self.node_fill = v,
+                "actorBorder" => self.node_stroke = v,
+                "actorTextColor" => self.node_text = v,
+                "signalColor" => self.edge_stroke = v,
+                "signalTextColor" => self.edge_text = v,
+                "noteBkgColor" => self.note_fill = v,
+                "noteBorderColor" => self.note_stroke = v,
+                "noteTextColor" => self.note_text = v,
+                "activationBkgColor" => self.activation_fill = v,
+                "activationBorderColor" => self.activation_stroke = v,
+                "labelBoxBkgColor" => self.frame_tab_fill = v,
+                "labelBoxBorderColor" => self.frame_stroke = v,
+                "labelTextColor" | "loopTextColor" => self.frame_text = v,
                 "background" => self.background = Some(v),
                 _ => {}
             }
