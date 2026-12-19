@@ -19,7 +19,7 @@ rust-version = "1.80"
 g2mermaid-core = { path = "crates/g2mermaid-core", version = "0.1.0" }
 g2mermaid-parse = { path = "crates/g2mermaid-parse", version = "0.1.0" }
 g2mermaid-layout = { path = "crates/g2mermaid-layout", version = "0.1.0" }
-g2mermaid-render = { path = "crates/g2mermaid-render", version = "0.1.0" }
+g2mermaid-render = { path = "crates/g2mermaid-render", version = "0.1.0", default-features = false }
 g2mermaid = { path = "crates/g2mermaid", version = "0.1.0" }
 ttf-parser = "0.25"
 resvg = { version = "0.47", default-features = false, features = ["text", "system-fonts"] }
