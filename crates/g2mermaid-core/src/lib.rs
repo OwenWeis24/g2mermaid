@@ -11,10 +11,13 @@
 //!   only translate it into an output format; they make no layout decisions.
 //! * [`theme`] holds the visual settings (colors, fonts) layout resolves into the scene.
 //! * [`shape`] knows node shape geometry (sizing and outlines) shared by layout and render.
-//! * [`text`] measures text with real font metrics (an embedded Lato by default).
+//! * [`text`] measures and wraps text with real font metrics (an embedded Lato by default),
+//!   and defines the small inline markup labels use for bold and italic runs.
+//! * [`icons`] resolves `fa:fa-name` label icons to vector paths.
 
 pub mod flowchart;
 pub mod geom;
+pub mod icons;
 pub mod scene;
 pub mod shape;
 pub mod text;

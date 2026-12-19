@@ -7,7 +7,9 @@
 
 use crate::text::normalize_label;
 use crate::{Line, ParseError};
-use g2mermaid_core::flowchart::{ArrowHead, Direction, Edge, Flowchart, LineStyle, Node, StyleDecls, Subgraph};
+use g2mermaid_core::flowchart::{
+    ArrowHead, Direction, Edge, Flowchart, LineStyle, Node, NodeLink, StyleDecls, Subgraph,
+};
 use g2mermaid_core::shape::NodeShape;
 use std::collections::HashMap;
 
@@ -170,8 +172,18 @@ impl Builder {
                     self.link_styles.push((no, idx, decls));
                 }
             }
-            // Interaction and accessibility statements do not affect static output.
-            "click" | "callback" | "href" => {}
+            "click" => {
+                let (id, rest) = split_first_word(rest);
+                if !id.is_empty() {
+                    let link = parse_click(rest);
+                    if link != NodeLink::default() {
+                        let i = self.ensure_node(id, false);
+                        self.fc.nodes[i].link = Some(link);
+                    }
+                }
+            }
+            // Accessibility statements do not affect static output.
+            "callback" | "href" => {}
             w if w.starts_with("accTitle") || w.starts_with("accDescr") => {}
             _ => self.chain(s, no, col)?,
         }
@@ -273,6 +285,7 @@ impl Builder {
                     classes: Vec::new(),
                     style: Vec::new(),
                     explicit: false,
+                    link: None,
                 });
                 self.node_index.insert(id.to_string(), self.fc.nodes.len() - 1);
                 self.fc.nodes.len() - 1
@@ -338,6 +351,73 @@ fn parse_subgraph_header(rest: &str, n: usize) -> (String, String) {
     }
     let title = normalize_label(strip_quotes(rest));
     (strip_quotes(rest).to_string(), title)
+}
+
+/// The part of `click id ...` after the id:
+/// `"url"`, `href "url"`, `callback`, `call fn(args)`, then optional `"tooltip"` and target.
+fn parse_click(rest: &str) -> NodeLink {
+    // Split into words, keeping quoted strings whole.
+    let mut words: Vec<(String, bool)> = Vec::new();
+    let mut chars = rest.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c.is_whitespace() {
+            chars.next();
+        } else if c == '"' {
+            chars.next();
+            let w: String = chars.by_ref().take_while(|&c| c != '"').collect();
+            words.push((w, true));
+        } else {
+            let mut w = String::new();
+            let mut depth = 0;
+            while let Some(&c) = chars.peek() {
+                if c.is_whitespace() && depth == 0 {
+                    break;
+                }
+                depth += i32::from(c == '(') - i32::from(c == ')');
+                w.push(c);
+                chars.next();
+            }
+            words.push((w, false));
+        }
+    }
+    let mut link = NodeLink::default();
+    let mut it = words.into_iter().peekable();
+    match it.peek() {
+        Some((w, false)) if w == "href" => {
+            it.next();
+            link.url = it.next().filter(|(_, q)| *q).map(|(u, _)| u);
+        }
+        Some((_, true)) => link.url = it.next().map(|(u, _)| u),
+        Some((w, false)) if w == "call" => {
+            it.next();
+            it.next();
+        }
+        Some(_) => {
+            it.next(); // callback name
+        }
+        None => {}
+    }
+    for (w, quoted) in it {
+        if quoted && link.tooltip.is_none() {
+            link.tooltip = Some(normalize_label(&w)).map(|t| g2mermaid_core::text::strip_markup(&t));
+        } else if !quoted && matches!(w.as_str(), "_blank" | "_self" | "_parent" | "_top") {
+            link.target = Some(w);
+        }
+    }
+    link.url = link.url.filter(|u| safe_url(u));
+    link
+}
+
+/// Keep only links that cannot run script: http(s), mailto, anchors and relative paths.
+fn safe_url(u: &str) -> bool {
+    let t = u.trim().to_ascii_lowercase();
+    if t.is_empty() {
+        return false;
+    }
+    match t.find(':') {
+        Some(p) if !t[..p].contains(['/', '?', '#']) => matches!(&t[..p], "http" | "https" | "mailto"),
+        _ => true,
+    }
 }
 
 fn strip_quotes(s: &str) -> &str {
@@ -816,6 +896,19 @@ mod tests {
         let l = parse_link(&mut cur).unwrap().unwrap_or_else(|| panic!("no link in {s}"));
         assert!(cur.eof(), "leftover after {s}: {}", cur.rest_preview());
         l
+    }
+
+    #[test]
+    fn click_directives() {
+        let f = fc("flowchart LR\nA-->B-->C-->D\nclick A \"https://example.com\" \"Open it\" _blank\nclick B href \"/docs\"\nclick C myCallback \"Tip\"\nclick D \"javascript:alert(1)\"");
+        let a = f.node("A").unwrap().link.clone().unwrap();
+        assert_eq!(a.url.as_deref(), Some("https://example.com"));
+        assert_eq!(a.tooltip.as_deref(), Some("Open it"));
+        assert_eq!(a.target.as_deref(), Some("_blank"));
+        assert_eq!(f.node("B").unwrap().link.as_ref().unwrap().url.as_deref(), Some("/docs"));
+        let c = f.node("C").unwrap().link.clone().unwrap();
+        assert_eq!((c.url, c.tooltip.as_deref()), (None, Some("Tip")));
+        assert!(f.node("D").unwrap().link.is_none());
     }
 
     #[test]

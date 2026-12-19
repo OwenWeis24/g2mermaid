@@ -14,7 +14,7 @@ Scene  (every position, path, color and text line resolved)
 ```
 
 The facade crate `g2mermaid` wires these together (`parse`, `layout`, `render_svg`, `render_png`,
-`render_json`, `render`). The CLI is a thin wrapper over the facade.
+`render_pdf`, `render_json`, `render`). The CLI is a thin wrapper over the facade.
 
 ## Design decisions
 
@@ -39,6 +39,13 @@ across) and maps to TB/BT/LR/RL only at the end (`map_vec`). Input is a generic 
 node sizes and shapes, edges with min length and optional label size, cluster tree), so other
 graph diagrams can reuse it.
 
+0. **Nested directions** (`layout` → `layout_nested`): a cluster with its own `direction` that
+   differs from its surroundings, has members, and is self-contained (`edge_side` finds no edge
+   linking its insides with the outside) is laid out on its own in its direction. The rest of the
+   graph is then laid out with that cluster replaced by one fixed-size proxy box (`InNode::fixed`,
+   never widened), edges to the cluster attach to the proxy, and the two results are merged by
+   translating the inner layout into the proxy's place. Recursive, so clusters can nest
+   directions. Everything else goes straight to `layout_flat`, the pipeline below.
 1. **Cycle removal**: iterative DFS in input order; back edges are laid out reversed and their final
    route is reversed again (arrow at the true target).
 2. **Ranking**: longest path from sources, then nodes with more out- than in-edges are pulled toward
@@ -88,6 +95,23 @@ graph diagrams can reuse it.
 Resolves styles in Mermaid's precedence: theme, `classDef default`, classes in order, inline
 `style`; edges: theme, `linkStyle default`, `linkStyle N`. Thick links are 2.2× width, dotted links
 dashed. Applies arrowheads and edge labels to the engine output.
+
+**Labels** (`rich_text`): the parser turns bold/italic into the private-use markers
+`text::BOLD_MARK` / `ITALIC_MARK`. `TextMeasurer::tokenize` splits a label into measured words,
+spaces, icons (`fa:fa-name`, resolved through `LayoutOptions::icons`) and forced breaks;
+`TextMeasurer::wrap` breaks greedily at `LayoutOptions::wrap_width` (200 px default, over-long
+words split between characters). The result is a `TextBlock` with plain `lines`, styled `spans`
+and `line_widths`. Bold is measured 5% wider and italic gets a little extra room, matching how
+the SVG writer draws them: bold as a thin outline in the text color and italic as a skew, because
+resvg and svg2pdf only have the regular font and do not synthesize either. Lines with icons or
+italics are drawn run by run at measured positions; other lines stay one centered `<text>`.
+
+**Cluster titles** go in the leftmost stretch of the title band that no edge crosses (checked at
+the band's top, middle and bottom); if none is wide enough, at whichever of left/center/right is
+crossed least, on a soft backing drawn above the edges.
+
+**Links**: `click` directives become `SceneNode::link`; the SVG wraps the node in `<a>` with a
+`<title>` tooltip. The parser drops any URL scheme other than http(s)/mailto.
 
 ## Tests
 

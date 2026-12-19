@@ -1,15 +1,17 @@
 [package]
 name = "g2mermaid-render"
-description = "Renderers for g2mermaid scenes: SVG, and PNG via resvg"
+description = "Renderers for g2mermaid scenes: SVG, PNG via resvg, PDF via svg2pdf"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [features]
-default = ["png"]
+default = ["png", "pdf"]
 png = ["dep:resvg"]
+pdf = ["dep:svg2pdf"]
 
 [dependencies]
 g2mermaid-core = { workspace = true }
 resvg = { workspace = true, optional = true }
+svg2pdf = { workspace = true, optional = true }

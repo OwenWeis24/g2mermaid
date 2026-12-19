@@ -1,6 +1,6 @@
 # Roadmap and status
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-19.
 
 ## Milestones
 
@@ -8,36 +8,39 @@ Last updated: 2026-12-18.
 | --- | --- | --- |
 | M0 | Workspace, crates, embedded font, CLI stub | done |
 | M1 | Flowchart parsing (full classic syntax, `@{ shape }`, styles, front matter, init directives) | done |
-| M2 | Flowchart layout + SVG + themes + transparent output, PNG, JSON scene, CLI, gallery | done; awaiting owner review of `gallery/` |
-| M3 | PDF export (`svg2pdf`), label word-wrapping, theme polish, CLI batch for Markdown docs | next |
+| M2 | Flowchart layout + SVG + themes + transparent output, PNG, JSON scene, CLI, gallery | done (owner reviewed against mermaid.js; consistency fixes made) |
+| M3 | PDF export, label wrapping, bold/italic, icons, `click` links, subgraph `direction`, title placement | done |
 | M4 | Hardening: fuzzing (`cargo-fuzz` on the parser), `proptest` random graphs, crossing-count regression benchmark, better errors, API docs | planned |
 | M5+ | Other diagrams, one at a time, each with parser, layout, examples, gallery checkpoint: sequence, class, state, ER, then pie, gantt, mindmap, timeline, gitgraph, quadrant | planned |
 
 ## Known limitations (flowcharts) and ideas to fix them
 
-- **No automatic label wrapping.** Mermaid wraps long labels at ~200 px; we only break at `<br>`
-  and newlines in markdown strings. Add width-limited greedy wrapping in `layout/flowchart.rs`
-  (measure words with `TextMeasurer`). Planned for M3.
-- **Subgraph `direction` is parsed but ignored.** (Mermaid also ignores it when the subgraph has
-  links to the outside.) Implementing it needs recursive layout of self-contained clusters.
 - **Ranking is longest-path + pull-down**, not network simplex. Graphs with many parallel paths may
   be taller than necessary. Network simplex would balance ranks optimally.
 - **Cyclic subgraph constraints are dropped** (e.g. a cluster both feeding and fed by another): the
   edge then leaves the cluster through its side. Acceptable but not pretty.
-- **Small jogs** can remain where several edges meet a diamond/circle (narrow port area).
-- **Cluster title width in LR/RL** is not enforced: a very long title on a narrow cluster may stick
-  out. TB/BT enforce it.
-- **Not supported yet**: Font Awesome icons (`fa:fa-car` shows as text), images in nodes, click
-  links/tooltips in SVG, edge ids/animations, markdown bold/italic rendering (stripped to plain
-  text), the newer extended shape set beyond the 14 classic shapes and their aliases,
-  `flowchart-elk` layout options (treated as a normal flowchart).
-- **PNG text fallback** for scripts Lato lacks needs system fonts (`system_fonts: true`, the
+- **Subgraph `direction` needs a self-contained subgraph**, like Mermaid. A subgraph with links
+  between its nodes and the outside keeps the diagram's direction.
+- **Cluster titles can still be crossed** when edges enter a narrow cluster across its whole title
+  band; the title then sits on its backing over the lines. A full fix would reserve the title
+  width beside incoming ports in the engine.
+- **Two separate entry points** appear when two edges from different sources enter one node side
+  (by design: merging them would hide which edge is which).
+- **Bold and italic are synthesized** (outline and skew), identical in every output but not the
+  true Lato Bold/Italic faces. Embedding those fonts (OFL) would allow real faces in PNG/PDF.
+- **SVG text uses the viewer's fonts** if Lato is not installed; centered lines adapt, but lines
+  with icons or italics are placed run by run and may space slightly differently. Idea: an
+  `SvgOptions::embed_font` that inlines Lato as a base64 `@font-face`.
+- **Not supported yet**: images in nodes, edge ids/animations, the newer extended shape set beyond
+  the 14 classic shapes and their aliases, `flowchart-elk` layout options (treated as a normal
+  flowchart), `click` callbacks (no static meaning).
+- **PNG/PDF text fallback** for scripts Lato lacks needs system fonts (`system_fonts: true`, the
   default); with it off such characters may be missing.
 
 ## Next steps for whoever picks this up
 
-1. Get the owner's feedback on `gallery/` (M2 checkpoint).
-2. M3: label wrapping; PDF via `svg2pdf` (check which `svg2pdf` version matches `usvg 0.47`, or
-   pin versions together); `-f pdf` in the CLI.
-3. M4 hardening, then start sequence diagrams (own layout engine: lifelines + messages) or
-   state/class diagrams (reuse `layered::layout`).
+1. M4 hardening: fuzz the parser, random-graph property tests (no overlaps, edges end on
+   outlines), a crossing-count benchmark over `examples/`.
+2. Optional polish: embedded font in SVG, real bold/italic faces, network-simplex ranking.
+3. Next diagram type: state or class diagrams can reuse `layered::layout`; sequence diagrams need
+   their own engine (lifelines + messages).

@@ -1,0 +1,8 @@
+flowchart LR
+    A["`**Bold** start with _italic_ words`"] --> B[fa:fa-user Sign in]
+    B --> C{fa:fa-lock Authorized?}
+    C -->|"<b>yes</b>"| D[fa:fa-database Load the customer profile, preferences and order history]
+    C -->|no| E[fa:fa-times Show a friendly error message and offer a password reset link]
+    D --> F([fa:fa-check Done])
+    click F "https://mermaid.js.org/syntax/flowchart.html" "Flowchart syntax" _blank
+    click B "#sign-in" "Sign-in details"

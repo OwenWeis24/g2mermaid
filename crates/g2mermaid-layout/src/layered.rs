@@ -97,13 +97,17 @@ impl Default for Spacing {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct InNode {
     /// Physical size.
     pub size: Size,
     pub shape: NodeShape,
     pub cluster: Option<usize>,
+    /// Never resized (chain width equalization skips it).
+    pub fixed: bool,
 }
 
+#[derive(Debug, Clone)]
 pub struct InEdge {
     pub from: usize,
     pub to: usize,
@@ -115,12 +119,18 @@ pub struct InEdge {
     pub to_cluster: Option<usize>,
 }
 
+#[derive(Debug, Clone)]
 pub struct InCluster {
     pub parent: Option<usize>,
     /// Physical size of the title (zero for none).
     pub title: Size,
+    /// Own flow direction (`direction LR` inside a subgraph). Honored when the
+    /// cluster is self-contained: no edge links its insides with the outside
+    /// (edges to the cluster itself are fine). Otherwise ignored, as in Mermaid.
+    pub direction: Option<Direction>,
 }
 
+#[derive(Debug, Clone)]
 pub struct Input {
     pub direction: Direction,
     pub nodes: Vec<InNode>,
@@ -203,6 +213,214 @@ struct Engine<'a> {
 
 /// Lay out a graph.
 pub fn layout(inp: &Input, sp: &Spacing) -> Output {
+    match nested_candidate(inp) {
+        Some(c) => layout_nested(inp, sp, c),
+        None => layout_flat(inp, sp),
+    }
+}
+
+/// True if cluster `k` is `c` or inside it.
+fn within(inp: &Input, k: usize, c: usize) -> bool {
+    let mut x = Some(k);
+    while let Some(y) = x {
+        if y == c {
+            return true;
+        }
+        x = inp.clusters[y].parent;
+    }
+    false
+}
+
+/// How one edge relates to cluster `c`.
+#[derive(PartialEq)]
+enum Side {
+    Inside,
+    Outside,
+    Crossing,
+}
+
+fn edge_side(inp: &Input, e: &InEdge, c: usize) -> Side {
+    let member = |n: usize| inp.nodes[n].cluster.is_some_and(|k| within(inp, k, c));
+    // An end is "inside" if it is a member node, or a cluster strictly inside `c`.
+    // An end attached to `c` itself or to an enclosing cluster is outside.
+    let inside = |n: usize, cl: Option<usize>| match cl {
+        Some(k) => k != c && within(inp, k, c),
+        None => member(n),
+    };
+    match (inside(e.from, e.from_cluster), inside(e.to, e.to_cluster)) {
+        (true, true) => {
+            let ok = |cl: Option<usize>| cl.map_or(true, |k| within(inp, k, c));
+            if ok(e.from_cluster) && ok(e.to_cluster) {
+                Side::Inside
+            } else {
+                Side::Crossing
+            }
+        }
+        (false, false) => Side::Outside,
+        _ => Side::Crossing,
+    }
+}
+
+/// The outermost cluster whose own direction should be honored, if any.
+fn nested_candidate(inp: &Input) -> Option<usize> {
+    let depth = |mut c: usize| {
+        let mut d = 0;
+        while let Some(p) = inp.clusters[c].parent {
+            d += 1;
+            c = p;
+        }
+        d
+    };
+    let mut order: Vec<usize> = (0..inp.clusters.len()).collect();
+    order.sort_by_key(|&c| depth(c));
+    order.into_iter().find(|&c| {
+        // Effective direction around `c`: the nearest enclosing cluster's own direction, else the diagram's.
+        let mut around = inp.direction;
+        let mut p = inp.clusters[c].parent;
+        while let Some(k) = p {
+            if let Some(d) = inp.clusters[k].direction {
+                around = d;
+                break;
+            }
+            p = inp.clusters[k].parent;
+        }
+        inp.clusters[c].direction.is_some_and(|d| d != around)
+            && inp.nodes.iter().any(|n| n.cluster.is_some_and(|k| within(inp, k, c)))
+            && inp.edges.iter().all(|e| edge_side(inp, e, c) != Side::Crossing)
+    })
+}
+
+fn shift_cmd(c: PathCmd, d: Point) -> PathCmd {
+    let t = |p: Point| Point::new(p.x + d.x, p.y + d.y);
+    match c {
+        PathCmd::MoveTo(p) => PathCmd::MoveTo(t(p)),
+        PathCmd::LineTo(p) => PathCmd::LineTo(t(p)),
+        PathCmd::QuadTo(a, p) => PathCmd::QuadTo(t(a), t(p)),
+        PathCmd::CubicTo(a, b, p) => PathCmd::CubicTo(t(a), t(b), t(p)),
+    }
+}
+
+/// Lay out cluster `c` on its own in its own direction, then the rest of the
+/// graph with `c` as one fixed-size box, and put the two together.
+fn layout_nested(inp: &Input, sp: &Spacing, c: usize) -> Output {
+    let member = |n: usize| inp.nodes[n].cluster.is_some_and(|k| within(inp, k, c));
+    // --- the cluster on its own ---
+    let mut sub_of = vec![usize::MAX; inp.nodes.len()];
+    let mut sub_nodes = Vec::new();
+    for (i, n) in inp.nodes.iter().enumerate() {
+        if member(i) {
+            sub_of[i] = sub_nodes.len();
+            sub_nodes.push(n.clone());
+        }
+    }
+    let mut sub_clusters = inp.clusters.clone();
+    sub_clusters[c].parent = None;
+    let mut sub_edges = Vec::new();
+    let mut sub_edge_ids = Vec::new();
+    let mut par_edges = Vec::new();
+    let mut par_edge_ids = Vec::new();
+    for (ei, e) in inp.edges.iter().enumerate() {
+        if edge_side(inp, e, c) == Side::Inside {
+            sub_edges.push(InEdge { from: sub_of[e.from], to: sub_of[e.to], ..e.clone() });
+            sub_edge_ids.push(ei);
+        } else {
+            par_edges.push(ei);
+        }
+    }
+    let sub = Input {
+        direction: inp.clusters[c].direction.unwrap_or(inp.direction),
+        nodes: sub_nodes,
+        edges: sub_edges,
+        clusters: sub_clusters,
+    };
+    let sub_out = layout(&sub, sp);
+    let box_rect = sub_out.clusters[c].expect("cluster with members has a box");
+
+    // --- the rest, with the cluster as one box ---
+    let mut par_of = vec![usize::MAX; inp.nodes.len()];
+    let mut par_nodes = Vec::new();
+    for (i, n) in inp.nodes.iter().enumerate() {
+        if !member(i) {
+            par_of[i] = par_nodes.len();
+            par_nodes.push(n.clone());
+        }
+    }
+    let proxy = par_nodes.len();
+    par_nodes.push(InNode {
+        size: Size::new(box_rect.w, box_rect.h),
+        shape: NodeShape::Rect,
+        cluster: inp.clusters[c].parent,
+        fixed: true,
+    });
+    let map_end = |n: usize| if member(n) { proxy } else { par_of[n] };
+    let gone = |cl: Option<usize>| cl.filter(|&k| !within(inp, k, c));
+    par_edge_ids.extend(par_edges.iter().copied());
+    let par = Input {
+        direction: inp.direction,
+        nodes: par_nodes,
+        edges: par_edges
+            .iter()
+            .map(|&ei| {
+                let e = &inp.edges[ei];
+                InEdge {
+                    from: map_end(e.from),
+                    to: map_end(e.to),
+                    from_cluster: gone(e.from_cluster),
+                    to_cluster: gone(e.to_cluster),
+                    ..e.clone()
+                }
+            })
+            .collect(),
+        clusters: inp.clusters.clone(),
+    };
+    let par_out = layout(&par, sp);
+
+    // --- merge ---
+    let center = par_out.nodes[proxy];
+    let d = Point::new(center.x - (box_rect.x + box_rect.w / 2.0), center.y - (box_rect.y + box_rect.h / 2.0));
+    let mut nodes = vec![Point::default(); inp.nodes.len()];
+    let mut sizes = vec![Size::default(); inp.nodes.len()];
+    for i in 0..inp.nodes.len() {
+        if member(i) {
+            let p = sub_out.nodes[sub_of[i]];
+            nodes[i] = Point::new(p.x + d.x, p.y + d.y);
+            sizes[i] = sub_out.sizes[sub_of[i]];
+        } else {
+            nodes[i] = par_out.nodes[par_of[i]];
+            sizes[i] = par_out.sizes[par_of[i]];
+        }
+    }
+    let mut edges: Vec<Option<OutEdge>> = (0..inp.edges.len()).map(|_| None).collect();
+    for (k, oe) in par_out.edges.into_iter().enumerate() {
+        edges[par_edge_ids[k]] = Some(oe);
+    }
+    for (k, oe) in sub_out.edges.into_iter().enumerate() {
+        edges[sub_edge_ids[k]] = Some(OutEdge {
+            path: oe.path.into_iter().map(|cmd| shift_cmd(cmd, d)).collect(),
+            label_center: oe.label_center.map(|p| Point::new(p.x + d.x, p.y + d.y)),
+            ..oe
+        });
+    }
+    let clusters = (0..inp.clusters.len())
+        .map(|k| {
+            if within(inp, k, c) {
+                sub_out.clusters[k].map(|r| Rect::new(r.x + d.x, r.y + d.y, r.w, r.h))
+            } else {
+                par_out.clusters[k]
+            }
+        })
+        .collect();
+    Output {
+        nodes,
+        edges: edges.into_iter().map(|e| e.expect("every edge laid out")).collect(),
+        sizes,
+        clusters,
+        width: par_out.width,
+        height: par_out.height,
+    }
+}
+
+fn layout_flat(inp: &Input, sp: &Spacing) -> Output {
     let mut e = Engine {
         inp,
         sp,
@@ -823,7 +1041,8 @@ impl<'a> Engine<'a> {
         let n = self.vs.len();
         let boxy = |e: &Engine, v: usize| match e.vs[v].kind {
             Kind::Real(i) => {
-                !matches!(e.inp.nodes[i].shape, NodeShape::Circle | NodeShape::DoubleCircle | NodeShape::Rhombus)
+                !e.inp.nodes[i].fixed
+                    && !matches!(e.inp.nodes[i].shape, NodeShape::Circle | NodeShape::DoubleCircle | NodeShape::Rhombus)
             }
             _ => false,
         };

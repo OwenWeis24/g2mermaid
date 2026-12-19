@@ -1,6 +1,6 @@
 use g2mermaid_core::flowchart::ArrowHead;
 use g2mermaid_core::geom::Point;
-use g2mermaid_core::scene::{EdgeHead, Paint, PathCmd, Scene, SceneNode, TextBlock};
+use g2mermaid_core::scene::{EdgeHead, Paint, PathCmd, Scene, SceneNode, TextBlock, TextSpan};
 use g2mermaid_core::shape::{cylinder_ry, round_radius, NodeShape};
 use std::fmt::Write;
 
@@ -63,23 +63,108 @@ fn paint_attrs(p: &Paint) -> String {
     s
 }
 
+/// Bold is drawn as a thin outline in the text color rather than with
+/// `font-weight`, so it looks the same in every output even when only the
+/// regular font is available (resvg and svg2pdf do not synthesize bold).
+fn bold_attrs(t: &TextBlock) -> String {
+    format!(r#" stroke="{}" stroke-width="{}" stroke-linejoin="round""#, esc(&t.color), f(t.font_size * 0.05))
+}
+
+fn span_style(sp: &TextSpan, t: &TextBlock) -> String {
+    match (sp.bold, t.bold) {
+        (true, false) => bold_attrs(t),
+        (false, true) => r#" stroke="none""#.to_string(),
+        _ => String::new(),
+    }
+}
+
 fn text(out: &mut String, t: &TextBlock, class: &str) {
     if t.lines.iter().all(|l| l.is_empty()) {
         return;
     }
-    let weight = if t.bold { r#" font-weight="bold""# } else { "" };
-    let _ = write!(
-        out,
-        r#"<text class="{class}" x="{}" font-family="{}" font-size="{}" fill="{}" text-anchor="middle"{weight}>"#,
-        f(t.center.x),
-        esc(&t.font_family),
-        f(t.font_size),
-        esc(&t.color)
-    );
-    for (line, y) in t.lines.iter().zip(t.baselines()) {
-        let _ = write!(out, r#"<tspan x="{}" y="{}">{}</tspan>"#, f(t.center.x), f(y), esc(line));
+    let weight = if t.bold { bold_attrs(t) } else { String::new() };
+    // Icons and italics (a skew, for the same reason as bold) need each run placed at its measured x.
+    let positioned = t.spans.iter().flatten().any(|s| s.icon.is_some() || s.italic);
+    let baselines = t.baselines();
+    if !positioned {
+        // One <text>, centered by the consumer: stays centered even if a viewer substitutes the font.
+        let _ = write!(
+            out,
+            r#"<text class="{class}" x="{}" font-family="{}" font-size="{}" fill="{}" text-anchor="middle"{weight}>"#,
+            f(t.center.x),
+            esc(&t.font_family),
+            f(t.font_size),
+            esc(&t.color)
+        );
+        for (k, y) in baselines.iter().enumerate() {
+            let _ = write!(out, r#"<tspan x="{}" y="{}">"#, f(t.center.x), f(*y));
+            match t.spans.get(k) {
+                Some(spans) if !spans.is_empty() => {
+                    for sp in spans {
+                        let st = span_style(sp, t);
+                        if st.is_empty() {
+                            out.push_str(&esc(&sp.text));
+                        } else {
+                            let _ = write!(out, "<tspan{st}>{}</tspan>", esc(&sp.text));
+                        }
+                    }
+                }
+                _ => out.push_str(&esc(t.lines.get(k).map_or("", String::as_str))),
+            }
+            out.push_str("</tspan>");
+        }
+        out.push_str("</text>");
+        return;
     }
-    out.push_str("</text>");
+    // Every run is placed at its measured position.
+    let _ = write!(out, r#"<g class="{class}">"#);
+    for (k, y) in baselines.iter().enumerate() {
+        let Some(spans) = t.spans.get(k) else { continue };
+        let lw = t.line_widths.get(k).copied().unwrap_or(0.0);
+        let mut x = t.center.x - lw / 2.0;
+        for sp in spans {
+            if let Some(icon) = &sp.icon {
+                let s = t.font_size * 0.95;
+                let k = s / icon.view_box;
+                let (ix, iy) = (x + (sp.width - s) / 2.0, y - t.font_size * 0.36 - s / 2.0);
+                let paint = if icon.stroked {
+                    format!(
+                        r#" fill="none" stroke="{}" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round""#,
+                        esc(&t.color),
+                        f(icon.view_box / 12.0)
+                    )
+                } else {
+                    format!(r#" fill="{}""#, esc(&t.color))
+                };
+                let _ = write!(
+                    out,
+                    r#"<path class="icon icon-{}" transform="translate({} {}) scale({})" d="{}"{paint}/>"#,
+                    sanitize_id(&icon.name),
+                    f(ix),
+                    f(iy),
+                    (k * 10000.0).round() / 10000.0,
+                    esc(&icon.path)
+                );
+            } else if !sp.text.trim().is_empty() {
+                let pos = if sp.italic {
+                    format!(r#" x="0" y="0" transform="translate({} {}) skewX(-12)""#, f(x), f(*y))
+                } else {
+                    format!(r#" x="{}" y="{}""#, f(x), f(*y))
+                };
+                let _ = write!(
+                    out,
+                    r#"<text{pos} font-family="{}" font-size="{}" fill="{}" xml:space="preserve"{weight}{}>{}</text>"#,
+                    esc(&t.font_family),
+                    f(t.font_size),
+                    esc(&t.color),
+                    span_style(sp, t),
+                    esc(&sp.text)
+                );
+            }
+            x += sp.width;
+        }
+    }
+    out.push_str("</g>");
 }
 
 fn path_d(cmds: &[PathCmd]) -> String {
@@ -362,10 +447,23 @@ pub fn to_svg(scene: &Scene, opts: &SvgOptions) -> String {
     o.push_str(r#"<g class="nodes">"#);
     for n in &scene.nodes {
         let classes: String = n.classes.iter().map(|x| format!(" {}", sanitize_id(x))).collect();
+        let url = n.link.as_ref().and_then(|l| l.url.as_deref());
+        if let Some(u) = url {
+            let target = n.link.as_ref().and_then(|l| l.target.as_deref());
+            let t = target.map(|t| format!(r#" target="{}""#, esc(t))).unwrap_or_default();
+            let rel = if target == Some("_blank") { r#" rel="noopener noreferrer""# } else { "" };
+            let _ = write!(o, r#"<a href="{}"{t}{rel}>"#, esc(u));
+        }
         let _ = write!(o, r#"<g class="node {}{classes}" id="{p}-node-{}">"#, n.shape.name(), sanitize_id(&n.id));
+        if let Some(tip) = n.link.as_ref().and_then(|l| l.tooltip.as_deref()) {
+            let _ = write!(o, "<title>{}</title>", esc(tip));
+        }
         node_shape(&mut o, n);
         text(&mut o, &n.label, "node-label");
         o.push_str("</g>");
+        if url.is_some() {
+            o.push_str("</a>");
+        }
     }
     o.push_str("</g></svg>\n");
     o

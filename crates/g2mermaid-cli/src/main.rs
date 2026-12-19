@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 #[derive(Parser, Debug)]
-#[command(name = "g2mermaid", version, about = "Render Mermaid diagrams to SVG, PNG or JSON, in pure Rust.")]
+#[command(name = "g2mermaid", version, about = "Render Mermaid diagrams to SVG, PNG, PDF or JSON, in pure Rust.")]
 struct Cli {
     /// Input files (`.mmd`, or Markdown with ```mermaid blocks). `-` or nothing reads stdin.
     inputs: Vec<PathBuf>,
@@ -21,7 +21,7 @@ struct Cli {
     #[arg(short = 'd', long)]
     out_dir: Option<PathBuf>,
 
-    /// Output format: svg, png or json.
+    /// Output format: svg, png, pdf or json.
     #[arg(short, long)]
     format: Option<String>,
 
@@ -41,11 +41,15 @@ struct Cli {
     #[arg(short, long, default_value_t = 2.0)]
     scale: f32,
 
+    /// Wrap labels at this width in px (0 = only break where the source does).
+    #[arg(short, long, default_value_t = 200.0)]
+    wrap: f64,
+
     /// Ignore `theme`/`themeVariables` written in the diagram source.
     #[arg(long)]
     ignore_source_config: bool,
 
-    /// Don't load system fonts for PNG (faster; only the embedded font is used).
+    /// Don't load system fonts for PNG/PDF (faster; only the embedded font is used).
     #[arg(long)]
     no_system_fonts: bool,
 
@@ -122,11 +126,14 @@ fn run(cli: Cli) -> Result<(), String> {
     opts.layout.spacing.edge_style = EdgeStyle::parse(&cli.edges)
         .ok_or_else(|| format!("unknown edge style `{}` (orthogonal, curved, straight)", cli.edges))?;
     opts.png_scale = cli.scale;
+    opts.layout.wrap_width = (cli.wrap > 0.0).then_some(cli.wrap);
     opts.use_source_config = !cli.ignore_source_config;
     opts.system_fonts = !cli.no_system_fonts;
 
     let explicit_format = match &cli.format {
-        Some(f) => Some(Format::from_extension(f).ok_or_else(|| format!("unknown format `{f}` (svg, png, json)"))?),
+        Some(f) => {
+            Some(Format::from_extension(f).ok_or_else(|| format!("unknown format `{f}` (svg, png, pdf, json)"))?)
+        }
         None => None,
     };
 
@@ -208,6 +215,7 @@ fn ext(f: Format) -> &'static str {
     match f {
         Format::Svg => "svg",
         Format::Png => "png",
+        Format::Pdf => "pdf",
         Format::Json => "json",
     }
 }

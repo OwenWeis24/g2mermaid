@@ -29,7 +29,12 @@ pub struct Scene {
 #[derive(Debug, Clone, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct TextBlock {
+    /// Plain text of each line (styling and icons removed).
     pub lines: Vec<String>,
+    /// The same lines as styled runs. A run is bold/italic text or one icon.
+    pub spans: Vec<Vec<TextSpan>>,
+    /// Measured width of each line.
+    pub line_widths: Vec<f64>,
     pub center: Point,
     pub font_family: String,
     pub font_size: f64,
@@ -43,7 +48,26 @@ pub struct TextBlock {
     pub size: Size,
 }
 
+/// One run of text with a single style, or one inline icon.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct TextSpan {
+    /// The text (empty for an icon).
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+    /// An inline icon drawn in place of text, one em wide.
+    pub icon: Option<crate::icons::Icon>,
+    /// Measured advance width.
+    pub width: f64,
+}
+
 impl TextBlock {
+    /// True if any run is styled or an icon (renderers can take a simpler path otherwise).
+    pub fn is_rich(&self) -> bool {
+        self.spans.iter().flatten().any(|s| s.bold || s.italic || s.icon.is_some())
+    }
+
     /// Baseline y of each line, top to bottom.
     pub fn baselines(&self) -> Vec<f64> {
         let total = self.line_height * self.lines.len() as f64;
@@ -80,6 +104,8 @@ pub struct SceneNode {
     pub classes: Vec<String>,
     /// Corner radius for rectangle nodes.
     pub corner_radius: f64,
+    /// Hyperlink and tooltip from a `click` directive.
+    pub link: Option<crate::flowchart::NodeLink>,
 }
 
 impl SceneNode {

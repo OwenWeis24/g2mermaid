@@ -17,13 +17,15 @@ fn examples() -> Vec<(String, String)> {
 }
 
 #[test]
-fn every_example_renders_to_svg_png_json() {
+fn every_example_renders_to_svg_png_pdf_json() {
     let opts = Options { system_fonts: false, ..Default::default() };
     for (name, src) in examples() {
         let svg = g2mermaid::render_svg(&src, &opts).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>"), "{name}");
         let png = g2mermaid::render_png(&src, &opts).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(&png[1..4], b"PNG", "{name}");
+        let pdf = g2mermaid::render_pdf(&src, &opts).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(pdf.starts_with(b"%PDF"), "{name}");
         let json = g2mermaid::render_json(&src, &opts).unwrap();
         assert!(json.contains("\"nodes\""), "{name}");
     }

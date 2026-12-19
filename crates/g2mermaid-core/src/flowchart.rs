@@ -55,6 +55,20 @@ pub struct Node {
     pub style: StyleDecls,
     /// True if the node was given a shape or label somewhere (not just referenced).
     pub explicit: bool,
+    /// From `click id "url" "tooltip" _blank` (or `click id href ...`).
+    pub link: Option<NodeLink>,
+}
+
+/// A node's `click` directive. Callbacks (`click id myFn`) have no static
+/// meaning; only their tooltip is kept.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct NodeLink {
+    /// Target URL. Only `http(s):`, `mailto:`, `#anchor` and relative URLs are kept.
+    pub url: Option<String>,
+    pub tooltip: Option<String>,
+    /// `_blank`, `_self`, `_parent` or `_top`.
+    pub target: Option<String>,
 }
 
 /// How a link's line is drawn.

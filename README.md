@@ -1,118 +1,81 @@
 # g2mermaid
 
-A pure-Rust renderer for [Mermaid](https://mermaid.js.org) diagram syntax. Mermaid text goes in;
-clean SVG, PNG or a JSON scene comes out. No JavaScript, browser, Node or headless Chrome anywhere.
+A pure-Rust renderer for [Mermaid](https://mermaid.js.org) diagrams. Mermaid text goes in; SVG, PNG, PDF or a positioned JSON scene comes out. There is no JavaScript, browser, Node or headless Chrome involved.
 
-- **Drop-in syntax**: reads standard Mermaid (`.mmd` files, or ```` ```mermaid ```` blocks in Markdown).
-- **Clean layout**: a layered layout engine written for this project: few crossings, straight
-  aligned chains, right-angle edges with rounded corners, labels that reserve their own space.
-- **Fits anywhere**: transparent background by default, four built-in themes, custom themes from
-  TOML/JSON, Mermaid `classDef`/`style`/`linkStyle` and `themeVariables` honored.
-- **Real text metrics**: labels are measured with an embedded font (Lato), so boxes fit their text
-  exactly in every output format.
-- **Library + CLI**: embed it in any Rust program, or shell out to the `g2mermaid` binary.
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
+[![Rust 1.80+](https://img.shields.io/badge/rust-1.80%2B-555)](#build)
 
-Status: **flowcharts** (`flowchart` / `graph`) are supported. Other diagram types are planned; see
-[docs/ROADMAP.md](docs/ROADMAP.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ci-pipeline-dark.png">
+  <img alt="A CI pipeline flowchart with two subgraphs, a decision and labelled branches" src="docs/images/ci-pipeline-light.png">
+</picture>
 
-## Quick start
+## Features
 
-```bash
-cargo build --release
-./target/release/g2mermaid examples/flowchart/01-basic.mmd -o basic.svg
-./target/release/g2mermaid examples/flowchart/01-basic.mmd -o basic.png --theme dark --scale 3
-echo 'flowchart LR; A[Hello] --> B[World]' | ./target/release/g2mermaid -f svg > hello.svg
+- **Standard syntax.** Reads `.mmd` files and ```` ```mermaid ```` blocks in Markdown: every classic flowchart shape, link type and label form, subgraphs, `classDef`, `style`, `linkStyle`, front matter and `%%{init}%%` directives.
+- **Clean layout.** A layered engine written for this project. Chains stay straight, boxes in a chain share one width, branches split from one point and turn at one height, and labels get their own space.
+- **Fits any page.** Transparent backgrounds, four built-in themes, custom themes in TOML or JSON, and Mermaid `themeVariables`.
+- **Exact text.** Labels are measured with an embedded font (Lato), so boxes fit their text in every format. Long labels wrap at 200 px.
+- **Rich labels.** Bold and italic, `fa:fa-name` icons drawn as vector paths, and `click` links with tooltips.
+- **Every format.** SVG with CSS classes, PNG through resvg, vector PDF through svg2pdf, or the laid-out scene as JSON for hosts that draw natively.
+- **Library and CLI.** Embed it in any Rust program, or call the `g2mermaid` binary.
+
+| | | |
+| :---: | :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/rich-labels-dark.png"><img alt="Labels with bold, italic, icons and wrapping" src="docs/images/rich-labels-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/subgraph-direction-dark.png"><img alt="Left-to-right subgraphs inside a top-to-bottom chart" src="docs/images/subgraph-direction-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/shapes-dark.png"><img alt="The fourteen node shapes" src="docs/images/shapes-light.png"></picture> |
+| Bold, italic, icons and wrapping | Subgraphs with their own direction | Node shapes |
+
+Flowcharts (`flowchart` and `graph`) are supported today. Other diagram types follow; see the [roadmap](docs/ROADMAP.md).
+
+## Usage
+
+### Command line
+
+```sh
+g2mermaid diagram.mmd -o diagram.svg                  # format from the extension: svg, png, pdf, json
+g2mermaid diagram.mmd -o diagram.png -t dark -s 3     # dark theme, 3x pixel density
+g2mermaid notes.md -d out/ -f pdf                     # every mermaid block in a Markdown file
+echo 'flowchart LR; A --> B' | g2mermaid -f svg > ab.svg
 ```
 
-### CLI
-
-```
-g2mermaid [OPTIONS] [INPUTS]...
-
-  INPUTS                 .mmd files, or .md files (every ```mermaid block is rendered). Nothing or `-` = stdin.
-  -o, --output FILE      Output file; format from extension (.svg .png .json). `-` = stdout.
-  -d, --out-dir DIR      Output directory for several inputs.
-  -f, --format FMT       svg | png | json
-  -t, --theme THEME      light | dark | neutral | mono | path/to/theme.toml | theme.json
-  -b, --background COL   Background color (default: transparent)
-  -e, --edges STYLE      orthogonal (default) | curved | straight
-  -s, --scale N          PNG pixel density (default 2)
-      --ignore-source-config   Ignore theme settings written in the diagram
-      --no-system-fonts        PNG: use only the embedded font (faster)
-      --dump-theme NAME        Print a built-in theme as TOML, to start a custom one
-```
+Run `g2mermaid --help` for themes, backgrounds, edge styles and label wrapping.
 
 ### Library
 
 ```rust
-use g2mermaid::{Options, Theme, EdgeStyle};
+use g2mermaid::{Options, Theme};
 
 let src = "flowchart TD\n  A[Start] --> B{Ok?}\n  B -->|yes| C[Done]";
+let svg = g2mermaid::render_svg(src, &Options::default())?;
 
-// Defaults: light theme, transparent background, orthogonal edges.
-let svg: String = g2mermaid::render_svg(src, &Options::default())?;
+let opts = Options { theme: Some(Theme::dark()), ..Options::default() };
+let pdf = g2mermaid::render_pdf(src, &opts)?;
 
-let mut opts = Options::default();
-opts.theme = Some(Theme::dark());
-opts.layout.spacing.edge_style = EdgeStyle::Curved;
-let png: Vec<u8> = g2mermaid::render_png(src, &opts)?;
-
-// Or stop after layout and draw the scene yourself (positions, paths, colors, text lines):
-let doc = g2mermaid::parse(src)?;
-let scene = g2mermaid::layout(&doc, &opts);
+// Or stop after layout and draw the positioned scene yourself.
+let scene = g2mermaid::layout(&g2mermaid::parse(src)?, &opts);
 ```
 
-Cargo features of the `g2mermaid` crate: `png` (resvg rasterizer) and `json` (serde scene export),
-both on by default. With `default-features = false` the library is parse + layout + SVG only, with
-no I/O and no system dependencies.
+The `png`, `pdf` and `json` Cargo features are on by default. With `default-features = false` the crate is parse, layout and SVG only, with no I/O and no system dependencies.
 
-## Output formats
+## Build
 
-| Format | How | Notes |
-| --- | --- | --- |
-| SVG | written directly from the scene | text stays selectable; every element has CSS classes for restyling |
-| PNG | SVG rasterized with `resvg` | transparent, `--scale` for high-DPI |
-| JSON | the laid-out `Scene` serialized | for hosts that draw natively (game engines, GUIs, PDFs of their own) |
-| PDF | planned (M3) | via `svg2pdf` |
+Requires a stable Rust toolchain, 1.80 or later.
 
-## Embedding the output
-
-- **HTML**: `<img src="diagram.svg">` or inline the SVG. Inline SVG can be restyled with CSS, e.g.
-  `.g2mermaid .node rect { stroke: hotpink }`. Use `SvgOptions::id_prefix` to keep ids unique when
-  several diagrams share a page.
-- **Markdown / docs sites / slides / chat apps**: use the PNG or SVG file like any image. The
-  transparent background lets it sit on light or dark pages; pick the `dark` theme for dark pages.
-
-## Repository layout
-
-```
-crates/
-  g2mermaid-core     shared types: AST, geometry, Scene, Theme, shapes, text metrics (+ embedded font)
-  g2mermaid-parse    Mermaid parser (front matter, %%{init}%%, flowchart syntax)
-  g2mermaid-layout   layered layout engine + flowchart -> Scene
-  g2mermaid-render   Scene -> SVG, SVG -> PNG
-  g2mermaid          public facade crate (what users depend on)
-  g2mermaid-cli      the `g2mermaid` binary
-examples/            sample diagrams (.mmd), also used by tests
-gallery/             generated renders of the examples (cargo run -p g2mermaid --example gallery)
-docs/                architecture, roadmap, syntax support, themes
-assets/fonts/        embedded Lato font and its license (SIL OFL 1.1)
+```sh
+cargo build --release
+./target/release/g2mermaid examples/flowchart/01-basic.mmd -o basic.svg
 ```
 
-## Development
+## Documentation
 
-```bash
-cargo test                                  # all tests
-cargo clippy --all-targets -- -D warnings   # lint (kept clean)
-cargo fmt                                   # format (rustfmt.toml: width 120)
-cargo run -p g2mermaid --example gallery    # regenerate gallery/ and open gallery/index.html
-INSTA_UPDATE=always cargo test              # accept changed SVG snapshots (review the diff first)
-```
-
-Start with [AGENTS.md](AGENTS.md) if you are picking up the work, then
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
+| Guide | Contents |
+| --- | --- |
+| [Flowchart syntax](docs/FLOWCHART_SYNTAX.md) | What is supported, and how it differs from Mermaid |
+| [Themes](docs/THEMES.md) | Built-in themes, custom theme files and `themeVariables` |
+| [Architecture](docs/ARCHITECTURE.md) | Crates, pipeline and the layout engine |
+| [Roadmap](docs/ROADMAP.md) | Status, known limitations and next steps |
+| [Development](docs/DEVELOPMENT.md) | Checks, repository layout and the gallery |
 
 ## License
 
-Code: MIT OR Apache-2.0 (see `LICENSE-MIT`, `LICENSE-APACHE`).
-Embedded font Lato: SIL Open Font License 1.1 (see `assets/fonts/OFL.txt`).
+g2mermaid is dual-licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option. The embedded Lato font is under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).

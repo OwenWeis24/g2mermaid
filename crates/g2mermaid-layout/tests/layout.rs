@@ -106,3 +106,28 @@ fn straight_chains_are_aligned_and_equal_width() {
         assert!((r.x - b.x).abs() < 0.01 && (r.w - b.w).abs() < 0.01, "chain drifted: {b:?} vs {r:?}");
     }
 }
+
+#[test]
+fn self_contained_subgraph_uses_its_own_direction() {
+    let src = "flowchart TB\nX --> S\nsubgraph S\n direction LR\n a --> b --> c\nend\nS --> Y";
+    let s = scene(src, EdgeStyle::Orthogonal);
+    let get = |id: &str| s.nodes.iter().find(|n| n.id == id).unwrap().center;
+    let (a, b, c, x, y) = (get("a"), get("b"), get("c"), get("X"), get("Y"));
+    assert!((a.y - b.y).abs() < 0.01 && (b.y - c.y).abs() < 0.01, "members not in a row");
+    assert!(a.x < b.x && b.x < c.x);
+    assert!(x.y < a.y && a.y < y.y, "outer flow should stay top to bottom");
+    // A link into the subgraph's insides makes Mermaid (and us) ignore its direction.
+    let s2 = scene("flowchart TB\nX --> b\nsubgraph S\n direction LR\n a --> b\nend", EdgeStyle::Orthogonal);
+    let g2 = |id: &str| s2.nodes.iter().find(|n| n.id == id).unwrap().center;
+    assert!(g2("a").y < g2("b").y);
+}
+
+#[test]
+fn long_labels_wrap() {
+    let s = scene(
+        "flowchart LR\nA[This is a rather long label that should certainly wrap onto several lines]",
+        EdgeStyle::Orthogonal,
+    );
+    let n = &s.nodes[0];
+    assert!(n.label.lines.len() >= 3 && n.label.size.w <= 200.01);
+}

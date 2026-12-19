@@ -4,10 +4,12 @@ use crate::layered::{self, InCluster, InEdge, InNode, Input};
 use crate::LayoutOptions;
 use g2mermaid_core::flowchart::{ArrowHead, Flowchart, LineStyle, StyleDecls};
 use g2mermaid_core::geom::{Point, Rect, Size};
+use g2mermaid_core::icons::IconSet;
+use g2mermaid_core::scene::TextSpan;
 use g2mermaid_core::scene::{
     EdgeHead, EdgeLabel, Paint, PathCmd, Scene, SceneCluster, SceneEdge, SceneNode, TextBlock,
 };
-use g2mermaid_core::text::TextMeasurer;
+use g2mermaid_core::text::{TextMeasurer, Token};
 use g2mermaid_core::theme::Theme;
 use std::collections::HashMap;
 
@@ -15,20 +17,8 @@ use std::collections::HashMap;
 pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: &TextMeasurer) -> Scene {
     let fs = theme.font_size;
     let lh = m.line_height(fs);
-    let text_block = |text: &str, color: &str, size: f64, bold: bool| -> TextBlock {
-        let lines: Vec<String> = text.split('\n').map(|s| s.to_string()).collect();
-        let sz = m.measure(&lines, size);
-        TextBlock {
-            lines,
-            center: Point::default(),
-            font_family: theme.font_family.clone(),
-            font_size: size,
-            color: color.to_string(),
-            bold,
-            line_height: m.line_height(size),
-            ascent: m.ascent(size),
-            size: sz,
-        }
+    let text_block = |text: &str, color: &str, size: f64, bold: bool, wrap: Option<f64>| -> TextBlock {
+        rich_text(m, &opts.icons, text, size, bold, wrap, &theme.font_family, color)
     };
 
     // --- nodes ---
@@ -55,11 +45,11 @@ pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: 
         let color = decl(&decls, "color").unwrap_or(&theme.node_text);
         let bold = decl(&decls, "font-weight").is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600));
         let size = decl(&decls, "font-size").and_then(num).unwrap_or(fs);
-        let label = text_block(&n.label, color, size, bold);
+        let label = text_block(&n.label, color, size, bold, opts.wrap_width);
         let text_size = if n.label.is_empty() { Size::new(0.0, lh) } else { label.size };
         let node_size = n.shape.size_for(text_size, opts.node_padding);
         let node_size = Size::new(node_size.w.max(30.0), node_size.h);
-        in_nodes.push(InNode { size: node_size, shape: n.shape, cluster: node_cluster[i] });
+        in_nodes.push(InNode { size: node_size, shape: n.shape, cluster: node_cluster[i], fixed: false });
         scene_nodes.push(SceneNode {
             id: n.id.clone(),
             shape: n.shape,
@@ -69,6 +59,7 @@ pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: 
             label,
             classes: n.classes.clone(),
             corner_radius: theme.node_corner_radius,
+            link: n.link.clone(),
         });
     }
 
@@ -76,10 +67,10 @@ pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: 
     let mut cluster_titles = Vec::new();
     let mut in_clusters = Vec::new();
     for sg in &fc.subgraphs {
-        let tb = text_block(&sg.title, &theme.cluster_text, fs, false);
+        let tb = text_block(&sg.title, &theme.cluster_text, fs, false, None);
         let title =
             if sg.title.trim().is_empty() { Size::new(0.0, 0.0) } else { Size::new(tb.size.w + 8.0, tb.size.h + 2.0) };
-        in_clusters.push(InCluster { parent: sg.parent, title });
+        in_clusters.push(InCluster { parent: sg.parent, title, direction: sg.direction });
         cluster_titles.push(tb);
     }
 
@@ -114,7 +105,11 @@ pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: 
         }
         let decls: StyleDecls = fc.default_link_style.iter().chain(e.style.iter()).cloned().collect();
         let color = decl(&decls, "color").unwrap_or(&theme.edge_text).to_string();
-        let label = e.label.as_ref().filter(|l| !l.trim().is_empty()).map(|l| text_block(l, &color, fs, false));
+        let label = e
+            .label
+            .as_ref()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| text_block(l, &color, fs, false, opts.wrap_width));
         let label_size = label
             .as_ref()
             .map(|t| Size::new(t.size.w + 2.0 * opts.label_padding.w, t.size.h + 2.0 * opts.label_padding.h));
@@ -167,15 +162,33 @@ pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: 
             title.color = col.to_string();
         }
         let th = input.clusters[c].title.h;
-        // Left, center or right of the top band: whichever no edge (or the fewest) crosses.
+        // Put the title in the leftmost stretch of its band that no edge crosses;
+        // if there is none, at the left, center or right spot crossed least.
         let ty = rect.y + (opts.spacing.cluster_pad + th) / 2.0;
-        let inset = opts.spacing.cluster_pad * 0.6 + title.size.w / 2.0;
-        let xs = crossings_at(ty);
-        let half = title.size.w / 2.0 + 4.0;
-        let tx = [rect.x + inset, rect.x + rect.w / 2.0, rect.right() - inset]
-            .into_iter()
-            .min_by_key(|&cx| xs.iter().filter(|&&x| (x - cx).abs() < half).count())
-            .unwrap();
+        let half_h = title.size.h / 2.0;
+        let mut xs: Vec<f64> = [ty - half_h, ty, ty + half_h].into_iter().flat_map(crossings_at).collect();
+        xs.sort_by(f64::total_cmp);
+        let clear = 5.0;
+        let pad = opts.spacing.cluster_pad * 0.6;
+        let need = title.size.w + 2.0 * clear;
+        let (lo, hi) = (rect.x + pad - clear, rect.right() - pad + clear);
+        let mut free = None;
+        let mut start = lo;
+        for &x in xs.iter().filter(|&&x| x > lo && x < hi).chain(std::iter::once(&hi)) {
+            if x - start >= need {
+                free = Some(start + clear + title.size.w / 2.0);
+                break;
+            }
+            start = start.max(x);
+        }
+        let tx = free.unwrap_or_else(|| {
+            let inset = pad + title.size.w / 2.0;
+            let half = title.size.w / 2.0 + 4.0;
+            [rect.x + inset, rect.x + rect.w / 2.0, rect.right() - inset]
+                .into_iter()
+                .min_by_key(|&cx| xs.iter().filter(|&&x| (x - cx).abs() < half).count())
+                .unwrap()
+        });
         title.center = Point::new(tx, ty);
         clusters.push(SceneCluster {
             id: sg.id.clone(),
@@ -322,4 +335,81 @@ fn decl<'a>(decls: &'a StyleDecls, key: &str) -> Option<&'a str> {
 
 fn num(v: &str) -> Option<f64> {
     v.trim().trim_end_matches("px").trim().parse().ok()
+}
+
+/// Measure, wrap and style a label into a [`TextBlock`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rich_text(
+    m: &TextMeasurer,
+    icons: &IconSet,
+    text: &str,
+    size: f64,
+    bold: bool,
+    wrap: Option<f64>,
+    family: &str,
+    color: &str,
+) -> TextBlock {
+    // Unknown icons are dropped (with the space after them).
+    let mut tokens = m.tokenize(text, size, bold);
+    let mut k = 0;
+    while k < tokens.len() {
+        if let Token::Icon { name, .. } = &tokens[k] {
+            if icons.get(name).is_none() {
+                tokens.remove(k);
+                if matches!(tokens.get(k), Some(Token::Space { .. })) {
+                    tokens.remove(k);
+                }
+                continue;
+            }
+        }
+        k += 1;
+    }
+    let mut spans: Vec<Vec<TextSpan>> = Vec::new();
+    for line in m.wrap(tokens, size, wrap) {
+        let mut out: Vec<TextSpan> = Vec::new();
+        for t in line {
+            match t {
+                Token::Icon { name, width } => {
+                    out.push(TextSpan { icon: icons.get(&name).cloned(), width, ..Default::default() })
+                }
+                Token::Word { text, bold, italic, width } => match out.last_mut() {
+                    Some(l) if l.icon.is_none() && l.bold == bold && l.italic == italic => {
+                        l.text.push_str(&text);
+                        l.width += width;
+                    }
+                    _ => out.push(TextSpan { text, bold, italic, icon: None, width }),
+                },
+                Token::Space { width } => match out.last_mut() {
+                    Some(l) if l.icon.is_none() => {
+                        l.text.push(' ');
+                        l.width += width;
+                    }
+                    _ => out.push(TextSpan { text: " ".into(), bold, italic: false, icon: None, width }),
+                },
+                Token::Newline => {}
+            }
+        }
+        spans.push(out);
+    }
+    if spans.is_empty() {
+        spans.push(Vec::new());
+    }
+    let lines: Vec<String> = spans.iter().map(|l| l.iter().map(|s| s.text.as_str()).collect()).collect();
+    let line_widths: Vec<f64> = spans.iter().map(|l| l.iter().map(|s| s.width).sum()).collect();
+    let spans_len = spans.len();
+    let lh = m.line_height(size);
+    let w = line_widths.iter().copied().fold(0.0, f64::max);
+    TextBlock {
+        lines,
+        spans,
+        line_widths,
+        center: Point::default(),
+        font_family: family.to_string(),
+        font_size: size,
+        color: color.to_string(),
+        bold,
+        line_height: lh,
+        ascent: m.ascent(size),
+        size: Size::new(w, lh * spans_len as f64),
+    }
 }

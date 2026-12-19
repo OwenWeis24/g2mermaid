@@ -96,6 +96,171 @@ impl TextMeasurer {
     }
 }
 
+/// Inline markup inside label strings: toggles bold on/off. Parsers turn
+/// `**x**`, `<b>x</b>` and `<strong>` into a pair of these. Private-use code
+/// point, so it never clashes with real text. Use [`strip_markup`] for plain text.
+pub const BOLD_MARK: char = '\u{E000}';
+/// Inline markup: toggles italic on/off (`*x*`, `_x_`, `<i>`, `<em>`).
+pub const ITALIC_MARK: char = '\u{E001}';
+
+/// Remove [`BOLD_MARK`] / [`ITALIC_MARK`] from a label.
+pub fn strip_markup(s: &str) -> String {
+    s.chars().filter(|&c| c != BOLD_MARK && c != ITALIC_MARK).collect()
+}
+
+/// A measured piece of a label, ready for line breaking.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Token {
+    /// A word (no spaces) in one style.
+    Word { text: String, bold: bool, italic: bool, width: f64 },
+    /// An inline icon reference such as `fa:fa-car` (the part after `fa-`).
+    Icon { name: String, width: f64 },
+    /// One or more spaces.
+    Space { width: f64 },
+    /// A forced line break.
+    Newline,
+}
+
+impl Token {
+    fn width(&self) -> f64 {
+        match self {
+            Token::Word { width, .. } | Token::Icon { width, .. } | Token::Space { width } => *width,
+            Token::Newline => 0.0,
+        }
+    }
+}
+
+/// Parse `fa:fa-car`, `fab:fa-github`, `fas:fa-user` ... into the icon name.
+pub fn icon_ref(word: &str) -> Option<&str> {
+    let (prefix, rest) = word.split_once(':')?;
+    if !matches!(prefix, "fa" | "fab" | "fas" | "far" | "fal" | "fad" | "fak") {
+        return None;
+    }
+    let name = rest.strip_prefix("fa-")?;
+    (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then_some(name)
+}
+
+/// Bold text is drawn slightly wider (see the SVG renderer); measure it the same way.
+pub const BOLD_WIDTH_FACTOR: f64 = 1.05;
+
+impl TextMeasurer {
+    /// Split a label (with inline markup, `\n` breaks and icon references)
+    /// into measured tokens. `bold` is the base weight from styles.
+    pub fn tokenize(&self, text: &str, size: f64, bold: bool) -> Vec<Token> {
+        let (mut b, mut i) = (bold, false);
+        let mut out = Vec::new();
+        let mut word = String::new();
+        let flush = |word: &mut String, out: &mut Vec<Token>, b: bool, i: bool| {
+            if word.is_empty() {
+                return;
+            }
+            let w = std::mem::take(word);
+            if let Some(name) = icon_ref(&w) {
+                out.push(Token::Icon { name: name.to_string(), width: size * 1.15 });
+            } else {
+                let width = self.line_width(&w, size) * if b { BOLD_WIDTH_FACTOR } else { 1.0 }
+                    + if i { size * 0.08 } else { 0.0 };
+                out.push(Token::Word { text: w, bold: b, italic: i, width });
+            }
+        };
+        let space = self.line_width(" ", size);
+        for c in text.chars() {
+            match c {
+                BOLD_MARK => {
+                    flush(&mut word, &mut out, b, i);
+                    b = !b;
+                }
+                ITALIC_MARK => {
+                    flush(&mut word, &mut out, b, i);
+                    i = !i;
+                }
+                '\n' => {
+                    flush(&mut word, &mut out, b, i);
+                    out.push(Token::Newline);
+                }
+                c if c.is_whitespace() && c != '\u{a0}' => {
+                    flush(&mut word, &mut out, b, i);
+                    if !matches!(out.last(), Some(Token::Space { .. })) {
+                        out.push(Token::Space { width: space });
+                    }
+                }
+                c => word.push(c),
+            }
+        }
+        flush(&mut word, &mut out, b, i);
+        out
+    }
+
+    /// Greedy line breaking: lines no wider than `max_width` (when given),
+    /// breaking at spaces; a single word wider than the limit is split between
+    /// characters. Leading/trailing spaces of each line are dropped.
+    pub fn wrap(&self, tokens: Vec<Token>, size: f64, max_width: Option<f64>) -> Vec<Vec<Token>> {
+        let max = max_width.unwrap_or(f64::INFINITY);
+        let mut lines: Vec<Vec<Token>> = vec![Vec::new()];
+        let mut width = 0.0;
+        let mut pending_space: Option<Token> = None;
+        for t in tokens {
+            match t {
+                Token::Newline => {
+                    lines.push(Vec::new());
+                    width = 0.0;
+                    pending_space = None;
+                }
+                Token::Space { .. } => {
+                    if !lines.last().unwrap().is_empty() {
+                        pending_space = Some(t);
+                    }
+                }
+                t => {
+                    let sw = pending_space.as_ref().map_or(0.0, Token::width);
+                    if !lines.last().unwrap().is_empty() && width + sw + t.width() > max {
+                        lines.push(Vec::new());
+                        width = 0.0;
+                        pending_space = None;
+                    }
+                    if let Some(sp) = pending_space.take() {
+                        width += sp.width();
+                        lines.last_mut().unwrap().push(sp);
+                    }
+                    // Over-long word on its own line: split it.
+                    if let (Token::Word { text, bold, italic, .. }, true) = (&t, t.width() > max) {
+                        let k = if *bold { BOLD_WIDTH_FACTOR } else { 1.0 };
+                        let mut piece = String::new();
+                        for c in text.chars() {
+                            let mut trial = piece.clone();
+                            trial.push(c);
+                            if !piece.is_empty() && self.line_width(&trial, size) * k > max {
+                                let w = self.line_width(&piece, size) * k;
+                                let full = std::mem::take(&mut piece);
+                                lines.last_mut().unwrap().push(Token::Word {
+                                    text: full,
+                                    bold: *bold,
+                                    italic: *italic,
+                                    width: w,
+                                });
+                                lines.push(Vec::new());
+                                trial = c.to_string();
+                            }
+                            piece = trial;
+                        }
+                        width = self.line_width(&piece, size) * k;
+                        lines.last_mut().unwrap().push(Token::Word {
+                            text: piece,
+                            bold: *bold,
+                            italic: *italic,
+                            width,
+                        });
+                        continue;
+                    }
+                    width += t.width();
+                    lines.last_mut().unwrap().push(t);
+                }
+            }
+        }
+        lines
+    }
+}
+
 fn is_wide(c: char) -> bool {
     let u = c as u32;
     (0x1100..=0x115F).contains(&u)
@@ -111,6 +276,30 @@ fn is_wide(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tokenizes_markup_and_icons() {
+        let m = TextMeasurer::default_font();
+        let t = m.tokenize("fa:fa-car \u{E000}fast\u{E000} car", 16.0, false);
+        assert!(matches!(&t[0], Token::Icon { name, .. } if name == "car"));
+        assert!(matches!(&t[2], Token::Word { text, bold: true, .. } if text == "fast"));
+        assert!(matches!(&t[4], Token::Word { text, bold: false, .. } if text == "car"));
+    }
+
+    #[test]
+    fn wraps_at_width() {
+        let m = TextMeasurer::default_font();
+        let toks = m.tokenize("the quick brown fox jumps over the lazy dog again and again", 16.0, false);
+        let lines = m.wrap(toks, 16.0, Some(120.0));
+        assert!(lines.len() > 3);
+        for l in &lines {
+            let w: f64 = l.iter().map(Token::width).sum();
+            assert!(w <= 120.0 + 0.01, "line too wide: {w}");
+            assert!(!matches!(l.first(), Some(Token::Space { .. })) && !matches!(l.last(), Some(Token::Space { .. })));
+        }
+        let long = m.wrap(m.tokenize("Supercalifragilisticexpialidocious", 16.0, false), 16.0, Some(80.0));
+        assert!(long.len() >= 3);
+    }
 
     #[test]
     fn measures_real_widths() {

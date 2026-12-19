@@ -1,0 +1,13 @@
+flowchart TB
+    request([Request]) --> gateway[API gateway]
+    gateway --> pipeline
+    subgraph pipeline [Processing pipeline]
+        direction LR
+        parse[Parse] --> validate[Validate] --> enrich[Enrich] --> store[(Store)]
+    end
+    pipeline --> respond([Respond])
+    subgraph audit [Audit]
+        direction LR
+        log[Write log] --> archive[Archive]
+    end
+    gateway --> audit

@@ -1,7 +1,7 @@
 //! # g2mermaid
 //!
 //! A pure-Rust renderer for [Mermaid](https://mermaid.js.org) diagram syntax.
-//! No JavaScript, browser or Node is involved: text goes in, SVG, PNG or JSON
+//! No JavaScript, browser or Node is involved: text goes in, SVG, PNG, PDF or JSON
 //! comes out. Backgrounds are transparent by default so diagrams sit cleanly
 //! on any page, slide or document.
 //!
@@ -28,17 +28,21 @@ pub enum Format {
     Svg,
     #[cfg(feature = "png")]
     Png,
+    #[cfg(feature = "pdf")]
+    Pdf,
     #[cfg(feature = "json")]
     Json,
 }
 
 impl Format {
-    /// Guess a format from a file extension (`svg`, `png`, `json`).
+    /// Guess a format from a file extension (`svg`, `png`, `pdf`, `json`).
     pub fn from_extension(ext: &str) -> Option<Format> {
         match ext.to_ascii_lowercase().as_str() {
             "svg" => Some(Format::Svg),
             #[cfg(feature = "png")]
             "png" => Some(Format::Png),
+            #[cfg(feature = "pdf")]
+            "pdf" => Some(Format::Pdf),
             #[cfg(feature = "json")]
             "json" => Some(Format::Json),
             _ => None,
@@ -60,7 +64,7 @@ pub struct Options {
     pub svg: SvgOptions,
     /// PNG pixel density (2.0 = sharp on high-DPI screens).
     pub png_scale: f32,
-    /// Load system fonts for PNG output (fallback for characters Lato lacks).
+    /// Load system fonts for PNG/PDF output (fallback for characters Lato lacks).
     pub system_fonts: bool,
     /// Font used for measuring text. Defaults to the embedded Lato.
     pub measurer: TextMeasurer,
@@ -86,6 +90,8 @@ pub enum Error {
     Parse(ParseError),
     #[cfg(feature = "png")]
     Png(g2mermaid_render::PngError),
+    #[cfg(feature = "pdf")]
+    Pdf(g2mermaid_render::PdfError),
     #[cfg(feature = "json")]
     Json(serde_json::Error),
 }
@@ -96,6 +102,8 @@ impl std::fmt::Display for Error {
             Error::Parse(e) => write!(f, "syntax error at {e}"),
             #[cfg(feature = "png")]
             Error::Png(e) => write!(f, "{e}"),
+            #[cfg(feature = "pdf")]
+            Error::Pdf(e) => write!(f, "{e}"),
             #[cfg(feature = "json")]
             Error::Json(e) => write!(f, "JSON: {e}"),
         }
@@ -162,6 +170,17 @@ pub fn render_png(src: &str, opts: &Options) -> Result<Vec<u8>, Error> {
     g2mermaid_render::svg_to_png(&svg, &po).map_err(Error::Png)
 }
 
+/// Mermaid source to vector PDF bytes (page size = diagram size, text embedded and selectable).
+#[cfg(feature = "pdf")]
+pub fn render_pdf(src: &str, opts: &Options) -> Result<Vec<u8>, Error> {
+    let svg = render_svg(src, opts)?;
+    let po = g2mermaid_render::PdfOptions {
+        fonts: vec![opts.measurer.font_data().to_vec()],
+        system_fonts: opts.system_fonts,
+    };
+    g2mermaid_render::svg_to_pdf(&svg, &po).map_err(Error::Pdf)
+}
+
 /// Mermaid source to the laid-out scene as JSON (for hosts that draw natively).
 #[cfg(feature = "json")]
 pub fn render_json(src: &str, opts: &Options) -> Result<String, Error> {
@@ -175,6 +194,8 @@ pub fn render(src: &str, format: Format, opts: &Options) -> Result<Vec<u8>, Erro
         Format::Svg => render_svg(src, opts).map(String::into_bytes),
         #[cfg(feature = "png")]
         Format::Png => render_png(src, opts),
+        #[cfg(feature = "pdf")]
+        Format::Pdf => render_pdf(src, opts),
         #[cfg(feature = "json")]
         Format::Json => render_json(src, opts).map(String::into_bytes),
     }
