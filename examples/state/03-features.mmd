@@ -1,0 +1,30 @@
+stateDiagram-v2
+    direction TB
+    classDef alert fill:#fde2e2,stroke:#d64545,color:#7a1f1f
+    state "Idle" as idle
+    [*] --> idle
+    idle --> Running : start
+    state Running {
+        direction LR
+        [*] --> Download
+        Download --> Verify
+        Verify --> [*]
+        --
+        [*] --> Render
+        Render --> [*]
+    }
+    state split <<fork>>
+    state merge <<join>>
+    Running --> split
+    split --> Upload
+    split --> Index
+    Upload --> merge
+    Index --> merge
+    merge --> Done
+    Running --> Failed : error
+    Failed:::alert --> idle : retry
+    Done --> [*]
+    note left of Failed
+        Logged with
+        a trace id
+    end note

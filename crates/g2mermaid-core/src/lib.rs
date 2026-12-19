@@ -35,6 +35,10 @@ pub use theme::Theme;
 pub enum Diagram {
     Flowchart(Flowchart),
     Sequence(sequence::Sequence),
+    /// State diagrams (`stateDiagram`, `stateDiagram-v2`). They are stored as a
+    /// flowchart: states are nodes, composite states and concurrent regions are
+    /// subgraphs, `[*]` becomes `Start`/`Stop` nodes, and notes are `Note` nodes.
+    State(Flowchart),
 }
 
 /// Settings found in the diagram source itself (front matter or `%%{init: ...}%%`).

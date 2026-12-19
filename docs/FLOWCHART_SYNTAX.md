@@ -36,3 +36,9 @@ Reference: https://mermaid.js.org/syntax/flowchart.html
 | `click` links | `click A "https://x" "tooltip" _blank`, `click A href "/page"` | yes: SVG `<a>` + `<title>` tooltip. Only `http(s):`, `mailto:`, `#anchors` and relative URLs; callbacks keep only the tooltip |
 | `accTitle`, `accDescr` | | accepted, ignored |
 | Icons | `fa:fa-car`, `fab:fa-github` | yes, as vector paths from `IconSet` (built-in line icons for ~50 common names; add your own with `IconSet::insert`). Unknown names are left out |
+
+## Extra shapes
+
+`id@{ shape: start }` (`sm-circ`, `small-circle`), `stop` (`fr-circ`, `framed-circle`),
+`fork` (`join`) and `note` draw the markers used by state diagrams. Start, stop and fork
+have a fixed size and no label.

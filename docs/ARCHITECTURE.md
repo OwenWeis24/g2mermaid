@@ -137,6 +137,20 @@ participants plus a flat list of events in source order; blocks are start/sectio
 The SVG writer draws `Scene::items` before clusters, edges and nodes, and writes `scene.kind`
 as a class on the root element (`g2mermaid sequence`).
 
+## State diagrams (`g2mermaid-parse/src/state.rs`, `g2mermaid-layout/src/state.rs`)
+
+The parser turns a state diagram into a `Flowchart` (`Diagram::State`): states are `Round`
+nodes, composite states are subgraphs, concurrent regions are untitled subgraphs with a
+dashed border (ids `__region<N>`, class `region`), `[*]` becomes `Start`/`Stop` nodes with
+ids `__start_<scope>` / `__end_<scope>`, choice is an empty `Rhombus` (drawn 28 px), fork
+and join are `Fork` bars, and notes are `Note` nodes (ids `__note<N>`) joined by a dotted
+edge (note → state for `left of`, state → note for `right of`).
+
+`layout_state` lays the diagram out without its notes, then places each note level with
+its state when the spot is clear of nodes, edges, labels and cluster borders; otherwise it
+falls back to the layout with notes as nodes. The flowchart layout treats `Start`, `Stop`,
+`Fork` and empty diamonds as fixed-size markers (no width equalization).
+
 ## Tests
 
 - Parser unit tests (syntax coverage, error positions) in each parser module.

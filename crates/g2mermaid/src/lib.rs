@@ -145,6 +145,7 @@ pub fn layout(doc: &Document, opts: &Options) -> Scene {
     match &doc.diagram {
         Diagram::Flowchart(fc) => g2mermaid_layout::layout_flowchart(fc, &theme, &opts.layout, &opts.measurer),
         Diagram::Sequence(sq) => g2mermaid_layout::layout_sequence(sq, &theme, &opts.layout, &opts.measurer),
+        Diagram::State(fc) => g2mermaid_layout::layout_state(fc, &theme, &opts.layout, &opts.measurer),
     }
 }
 

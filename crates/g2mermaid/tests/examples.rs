@@ -5,7 +5,7 @@ use std::path::Path;
 
 fn examples() -> Vec<(String, String)> {
     let mut v = Vec::new();
-    for kind in ["flowchart", "sequence"] {
+    for kind in ["flowchart", "sequence", "state"] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(kind);
         v.extend(
             std::fs::read_dir(dir)

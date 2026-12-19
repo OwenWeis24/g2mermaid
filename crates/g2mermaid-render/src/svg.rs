@@ -306,8 +306,56 @@ fn node_shape(out: &mut String, n: &SceneNode) {
                 ry = f(ry)
             );
         }
-        NodeShape::Circle => {
+        NodeShape::Circle | NodeShape::Start => {
             let _ = write!(out, r#"<circle cx="{}" cy="{}" r="{}"{pa}/>"#, f(c.x), f(c.y), f(s.w / 2.0));
+        }
+        NodeShape::Stop => {
+            // Ring in the stroke color, then a filled dot.
+            let _ = write!(
+                out,
+                r#"<circle cx="{}" cy="{}" r="{}" fill="none" stroke="{}" stroke-width="{}"/>"#,
+                f(c.x),
+                f(c.y),
+                f(s.w / 2.0 - 1.0),
+                esc(&n.paint.fill),
+                f(n.paint.stroke_width.max(1.5))
+            );
+            let _ = write!(out, r#"<circle cx="{}" cy="{}" r="{}"{pa}/>"#, f(c.x), f(c.y), f(s.w / 2.0 - 5.0));
+        }
+        NodeShape::Fork => {
+            let _ = write!(
+                out,
+                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{}"{pa}/>"#,
+                f(r.x),
+                f(r.y),
+                f(r.w),
+                f(r.h),
+                f(r.w.min(r.h) / 2.0)
+            );
+        }
+        NodeShape::Note => {
+            let k = g2mermaid_core::shape::NOTE_FOLD;
+            let (x0, y0, x1, y1) = (r.x, r.y, r.right(), r.bottom());
+            let _ = write!(
+                out,
+                r#"<path d="M{x0},{y0} L{xf},{y0} L{x1},{yf} L{x1},{y1} L{x0},{y1} Z" stroke-linejoin="round"{pa}/>"#,
+                x0 = f(x0),
+                y0 = f(y0),
+                x1 = f(x1),
+                y1 = f(y1),
+                xf = f(x1 - k),
+                yf = f(y0 + k)
+            );
+            let _ = write!(
+                out,
+                r#"<path d="M{xf},{y0} L{xf},{yf} L{x1},{yf}" fill="none" stroke="{}" stroke-width="{}" stroke-linejoin="round"/>"#,
+                esc(&n.paint.stroke),
+                f(n.paint.stroke_width),
+                y0 = f(y0),
+                xf = f(x1 - k),
+                yf = f(y0 + k),
+                x1 = f(x1)
+            );
         }
         NodeShape::DoubleCircle => {
             let _ = write!(out, r#"<circle cx="{}" cy="{}" r="{}"{pa}/>"#, f(c.x), f(c.y), f(s.w / 2.0));

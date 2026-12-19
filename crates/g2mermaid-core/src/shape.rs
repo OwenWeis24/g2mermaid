@@ -38,6 +38,15 @@ pub enum NodeShape {
     Trapezoid,
     /// `id[\text/]`
     TrapezoidAlt,
+    /// Small filled circle: `id@{ shape: start }`, and a state diagram's `[*]` start.
+    Start,
+    /// Filled circle in a ring: `id@{ shape: stop }`, and a state diagram's `[*]` end.
+    Stop,
+    /// Solid bar: `id@{ shape: fork }`, and state diagram `<<fork>>` / `<<join>>`.
+    /// Horizontal in top-to-bottom charts; the layout turns it for left-to-right ones.
+    Fork,
+    /// Note with a folded corner (state diagram notes).
+    Note,
 }
 
 impl NodeShape {
@@ -58,6 +67,10 @@ impl NodeShape {
             NodeShape::ParallelogramAlt => "lean-left",
             NodeShape::Trapezoid => "trapezoid",
             NodeShape::TrapezoidAlt => "inv-trapezoid",
+            NodeShape::Start => "start",
+            NodeShape::Stop => "stop",
+            NodeShape::Fork => "fork",
+            NodeShape::Note => "note",
         }
     }
 
@@ -78,6 +91,10 @@ impl NodeShape {
             "lean-l" | "lean-left" | "out-in" => NodeShape::ParallelogramAlt,
             "trap-b" | "trapezoid" | "priority" | "trapezoid-bottom" => NodeShape::Trapezoid,
             "trap-t" | "inv-trapezoid" | "manual" | "trapezoid-top" => NodeShape::TrapezoidAlt,
+            "sm-circ" | "small-circle" | "start" => NodeShape::Start,
+            "fr-circ" | "framed-circle" | "stop" => NodeShape::Stop,
+            "fork" | "join" => NodeShape::Fork,
+            "note" => NodeShape::Note,
             _ => return None,
         })
     }
@@ -88,6 +105,10 @@ impl NodeShape {
         let bh = text.h + 2.0 * pad.h;
         match self {
             NodeShape::Rect | NodeShape::Round => Size::new(bw, bh),
+            NodeShape::Note => Size::new(bw + 6.0, bh),
+            NodeShape::Start => Size::new(START_D, START_D),
+            NodeShape::Stop => Size::new(STOP_D, STOP_D),
+            NodeShape::Fork => Size::new(FORK_LEN, FORK_THICK),
             NodeShape::Subroutine => Size::new(bw + 16.0, bh),
             NodeShape::Stadium => Size::new(text.w + pad.w + bh, bh),
             NodeShape::Cylinder => {
@@ -126,7 +147,10 @@ impl NodeShape {
         let (hw, hh) = (s.w / 2.0, s.h / 2.0);
         let p = Point::new;
         match self {
-            NodeShape::Rect | NodeShape::Subroutine => vec![p(-hw, -hh), p(hw, -hh), p(hw, hh), p(-hw, hh)],
+            NodeShape::Rect | NodeShape::Subroutine | NodeShape::Fork | NodeShape::Note => {
+                vec![p(-hw, -hh), p(hw, -hh), p(hw, hh), p(-hw, hh)]
+            }
+            NodeShape::Start | NodeShape::Stop => ellipse(hw, hh, 32),
             NodeShape::Round => rounded_rect(hw, hh, round_radius(s)),
             NodeShape::Stadium => rounded_rect(hw, hh, hh),
             NodeShape::Cylinder => {
@@ -180,6 +204,21 @@ impl NodeShape {
             0.0
         }
     }
+}
+
+/// Diameter of a `Start` circle.
+pub const START_D: f64 = 16.0;
+/// Diameter of a `Stop` circle (ring included).
+pub const STOP_D: f64 = 20.0;
+/// Length and thickness of a `Fork` bar.
+pub const FORK_LEN: f64 = 80.0;
+pub const FORK_THICK: f64 = 8.0;
+/// Size of the folded corner on a `Note`.
+pub const NOTE_FOLD: f64 = 10.0;
+
+/// Shapes drawn at a fixed size with no label (start, stop, fork bars).
+pub fn is_marker(shape: NodeShape) -> bool {
+    matches!(shape, NodeShape::Start | NodeShape::Stop | NodeShape::Fork)
 }
 
 /// Corner radius used for `Round` nodes.

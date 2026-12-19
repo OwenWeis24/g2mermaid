@@ -10,6 +10,7 @@
 mod config;
 mod flowchart;
 mod sequence;
+mod state;
 mod text;
 
 use g2mermaid_core::{Diagram, Document};
@@ -58,12 +59,13 @@ pub fn parse(src: &str) -> Result<Document, ParseError> {
     let diagram = match keyword.as_str() {
         "graph" | "flowchart" | "flowchart-elk" => Diagram::Flowchart(flowchart::parse_flowchart(&lines[first..])?),
         "sequenceDiagram" => Diagram::Sequence(sequence::parse_sequence(&lines[first..])?),
+        "stateDiagram" | "stateDiagram-v2" => Diagram::State(state::parse_state(&lines[first..])?),
         "" => return Err(ParseError::new(lines[first].no, 1, "expected a diagram type such as `flowchart`")),
         other => {
             return Err(ParseError::new(
                 lines[first].no,
                 1,
-                format!("diagram type `{other}` is not supported yet (supported: flowchart, graph, sequenceDiagram)"),
+                format!("diagram type `{other}` is not supported yet (supported: flowchart, graph, sequenceDiagram, stateDiagram)"),
             ))
         }
     };

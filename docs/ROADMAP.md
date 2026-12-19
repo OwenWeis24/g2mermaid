@@ -12,7 +12,8 @@ Last updated: 2026-12-19.
 | M3 | PDF export, label wrapping, bold/italic, icons, `click` links, subgraph `direction`, title placement | done |
 | M4 | Hardening: fuzzing (`cargo-fuzz` on the parser), `proptest` random graphs, crossing-count regression benchmark, better errors, API docs | planned |
 | M5 | Sequence diagrams: full syntax (participants and types, all message kinds, activations, notes, blocks, boxes, autonumber, create/destroy) | done |
-| M6+ | Other diagrams, one at a time, each with parser, layout, examples, gallery checkpoint: state, class, ER, then gantt, timeline, pie, mindmap, gitgraph, quadrant | planned |
+| M6 | State diagrams: states, composites, regions, choice, fork/join, notes, styling | done |
+| M7+ | Other diagrams, one at a time, each with parser, layout, examples, gallery checkpoint: class, ER, then gantt, timeline, pie, mindmap, gitgraph, quadrant | planned |
 
 ## Known limitations (flowcharts) and ideas to fix them
 
@@ -43,8 +44,13 @@ Last updated: 2026-12-19.
 1. M4 hardening: fuzz the parser, random-graph property tests (no overlaps, edges end on
    outlines), a crossing-count benchmark over `examples/`.
 2. Optional polish: embedded font in SVG, real bold/italic faces, network-simplex ranking.
-3. Next diagram type: state, then class and ER diagrams. All can reuse `layered::layout` (state
-   diagrams map closely onto flowcharts; class and ER need multi-compartment boxes).
+3. Next diagram type: class and ER diagrams. Both can reuse `layered::layout`, but need
+   multi-compartment boxes (name, attributes, methods) and relation end markers.
+
+## Known limitations (state diagrams)
+
+- Concurrent regions inside one composite are sized independently (not equal widths).
+- A note whose both sides are taken falls back to a dotted node on the next rank.
 
 ## Known limitations (sequence diagrams)
 

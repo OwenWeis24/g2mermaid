@@ -7,10 +7,12 @@
 pub mod flowchart;
 pub mod layered;
 pub mod sequence;
+pub mod state;
 
 pub use flowchart::layout_flowchart;
 pub use layered::{EdgeStyle, Spacing};
 pub use sequence::{layout_sequence, SequenceSpacing};
+pub use state::layout_state;
 
 use g2mermaid_core::geom::Size;
 use g2mermaid_core::icons::IconSet;

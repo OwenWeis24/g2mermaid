@@ -9,6 +9,7 @@ use g2mermaid_core::scene::TextSpan;
 use g2mermaid_core::scene::{
     EdgeHead, EdgeLabel, Paint, PathCmd, Scene, SceneCluster, SceneEdge, SceneNode, TextBlock,
 };
+use g2mermaid_core::shape::NodeShape;
 use g2mermaid_core::text::{TextMeasurer, Token};
 use g2mermaid_core::theme::Theme;
 use std::collections::HashMap;
@@ -35,21 +36,42 @@ pub fn layout_flowchart(fc: &Flowchart, theme: &Theme, opts: &LayoutOptions, m: 
     let mut in_nodes = Vec::with_capacity(fc.nodes.len());
     for (i, n) in fc.nodes.iter().enumerate() {
         let decls = node_decls(fc, &n.classes, &n.style);
+        // Markers (start, stop, fork) are solid in the line color; notes use the note colors.
+        let marker = g2mermaid_core::shape::is_marker(n.shape);
+        let note = n.shape == NodeShape::Note;
+        let (base_fill, base_stroke, base_text) = if marker {
+            (&theme.edge_stroke, &theme.edge_stroke, &theme.node_text)
+        } else if note {
+            (&theme.note_fill, &theme.note_stroke, &theme.note_text)
+        } else {
+            (&theme.node_fill, &theme.node_stroke, &theme.node_text)
+        };
         let paint = Paint {
-            fill: decl(&decls, "fill").unwrap_or(&theme.node_fill).to_string(),
+            fill: decl(&decls, "fill").unwrap_or(base_fill).to_string(),
             fill_opacity: decl(&decls, "fill-opacity").and_then(num).unwrap_or(1.0),
-            stroke: decl(&decls, "stroke").unwrap_or(&theme.node_stroke).to_string(),
+            stroke: decl(&decls, "stroke").unwrap_or(base_stroke).to_string(),
             stroke_width: decl(&decls, "stroke-width").and_then(num).unwrap_or(theme.node_stroke_width),
             dash: decl(&decls, "stroke-dasharray").map(str::to_string),
         };
-        let color = decl(&decls, "color").unwrap_or(&theme.node_text);
+        let color = decl(&decls, "color").unwrap_or(base_text);
         let bold = decl(&decls, "font-weight").is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600));
         let size = decl(&decls, "font-size").and_then(num).unwrap_or(fs);
-        let label = text_block(&n.label, color, size, bold, opts.wrap_width);
+        let label = text_block(if marker { "" } else { &n.label }, color, size, bold, opts.wrap_width);
         let text_size = if n.label.is_empty() { Size::new(0.0, lh) } else { label.size };
         let node_size = n.shape.size_for(text_size, opts.node_padding);
-        let node_size = Size::new(node_size.w.max(30.0), node_size.h);
-        in_nodes.push(InNode { size: node_size, shape: n.shape, cluster: node_cluster[i], fixed: false });
+        // An empty diamond is a state diagram choice point: draw it small.
+        let choice = n.shape == NodeShape::Rhombus && n.label.trim().is_empty();
+        let fixed = marker || choice;
+        let node_size = if choice {
+            Size::new(28.0, 28.0)
+        } else if n.shape == NodeShape::Fork && fc.direction.is_horizontal() {
+            Size::new(node_size.h, node_size.w)
+        } else if marker {
+            node_size
+        } else {
+            Size::new(node_size.w.max(30.0), node_size.h)
+        };
+        in_nodes.push(InNode { size: node_size, shape: n.shape, cluster: node_cluster[i], fixed });
         scene_nodes.push(SceneNode {
             id: n.id.clone(),
             shape: n.shape,

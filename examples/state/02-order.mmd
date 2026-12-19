@@ -1,0 +1,24 @@
+---
+title: Order lifecycle
+---
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Paid : payment received
+    Pending --> Cancelled : timeout
+    Paid --> Fulfilment
+    state Fulfilment {
+        [*] --> Picking
+        Picking --> Packing
+        Packing --> Shipped
+        Shipped --> [*]
+    }
+    Fulfilment --> Delivered
+    state check <<choice>>
+    Delivered --> check
+    check --> Closed : accepted
+    check --> Returned : returned
+    Returned --> Refunded
+    Refunded --> Closed
+    Cancelled --> Closed
+    Closed --> [*]
+    note right of Pending : payment window is 30 minutes

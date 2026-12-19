@@ -192,3 +192,25 @@ fn sequence_activations_attach_messages() {
     assert!((lines[1].right() - act.x).abs() < 0.5);
     assert!(act.y <= lines[0].y + 0.01 && act.bottom() >= lines[1].y - 0.01);
 }
+
+fn state(src: &str) -> g2mermaid_core::Scene {
+    let Diagram::State(fc) = g2mermaid_parse::parse(src).unwrap().diagram else { panic!("not a state diagram") };
+    g2mermaid_layout::layout_state(&fc, &Theme::light(), &LayoutOptions::default(), &TextMeasurer::default_font())
+}
+
+#[test]
+fn state_notes_sit_beside_their_state() {
+    let s = state("stateDiagram-v2\n[*] --> A\nA --> B\nB --> [*]\nnote right of A : a note\nnote left of B : another");
+    let node = |id: &str| s.nodes.iter().find(|n| n.id == id).unwrap().clone();
+    let notes: Vec<_> = s.nodes.iter().filter(|n| n.shape == g2mermaid_core::shape::NodeShape::Note).collect();
+    let (a, b) = (node("A"), node("B"));
+    assert!((notes[0].center.y - a.center.y).abs() < 0.01 && notes[0].rect().x > a.rect().right());
+    assert!((notes[1].center.y - b.center.y).abs() < 0.01 && notes[1].rect().right() < b.rect().x);
+    for n in &s.nodes {
+        let r = n.rect();
+        assert!(r.x >= 0.0 && r.y >= 0.0 && r.right() <= s.width + 0.01 && r.bottom() <= s.height + 0.01, "{}", n.id);
+    }
+    // Start and stop markers keep their fixed size.
+    let start = s.nodes.iter().find(|n| n.shape == g2mermaid_core::shape::NodeShape::Start).unwrap();
+    assert_eq!(start.size.w, g2mermaid_core::shape::START_D);
+}

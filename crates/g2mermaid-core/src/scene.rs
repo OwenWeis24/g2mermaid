@@ -188,7 +188,45 @@ pub struct SceneCluster {
     pub classes: Vec<String>,
 }
 
+impl SceneCluster {
+    /// Area covered by the title text.
+    pub fn title_rect(&self) -> Rect {
+        Rect::from_center(self.title.center, self.title.size)
+    }
+}
+
 impl Scene {
+    /// Move everything drawn by `(dx, dy)` (the canvas size is unchanged).
+    pub fn translate(&mut self, dx: f64, dy: f64) {
+        let t = |p: &mut Point| {
+            p.x += dx;
+            p.y += dy;
+        };
+        for c in &mut self.clusters {
+            c.rect.x += dx;
+            c.rect.y += dy;
+            t(&mut c.title.center);
+        }
+        for i in &mut self.items {
+            i.translate(dx, dy);
+        }
+        for n in &mut self.nodes {
+            t(&mut n.center);
+            t(&mut n.label.center);
+        }
+        for e in &mut self.edges {
+            translate_path(&mut e.path, dx, dy);
+            for h in &mut e.heads {
+                t(&mut h.tip);
+            }
+            if let Some(l) = &mut e.label {
+                l.rect.x += dx;
+                l.rect.y += dy;
+                t(&mut l.text.center);
+            }
+        }
+    }
+
     /// Bounding box of everything drawn.
     pub fn content_bounds(&self) -> Option<Rect> {
         let mut r: Option<Rect> = None;
@@ -254,22 +292,7 @@ impl SceneItem {
                 rect.x += dx;
                 rect.y += dy;
             }
-            SceneItem::Path { path, .. } => {
-                for c in path {
-                    match c {
-                        PathCmd::MoveTo(p) | PathCmd::LineTo(p) => t(p),
-                        PathCmd::QuadTo(a, p) => {
-                            t(a);
-                            t(p);
-                        }
-                        PathCmd::CubicTo(a, b, p) => {
-                            t(a);
-                            t(b);
-                            t(p);
-                        }
-                    }
-                }
-            }
+            SceneItem::Path { path, .. } => translate_path(path, dx, dy),
             SceneItem::Ellipse { center, .. } => t(center),
             SceneItem::Text { text, .. } => t(&mut text.center),
         }
@@ -299,6 +322,27 @@ impl SceneItem {
             }
             SceneItem::Ellipse { center, rx, ry, .. } => Rect::new(center.x - rx, center.y - ry, 2.0 * rx, 2.0 * ry),
             SceneItem::Text { text, .. } => Rect::from_center(text.center, text.size),
+        }
+    }
+}
+
+fn translate_path(path: &mut [PathCmd], dx: f64, dy: f64) {
+    let t = |p: &mut Point| {
+        p.x += dx;
+        p.y += dy;
+    };
+    for c in path {
+        match c {
+            PathCmd::MoveTo(p) | PathCmd::LineTo(p) => t(p),
+            PathCmd::QuadTo(a, p) => {
+                t(a);
+                t(p);
+            }
+            PathCmd::CubicTo(a, b, p) => {
+                t(a);
+                t(b);
+                t(p);
+            }
         }
     }
 }
